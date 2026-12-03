@@ -5,10 +5,6 @@ extension MixerEngine {
         pinnedApps.contains { $0.bundleID == app.bundleID }
     }
 
-    func isRunning(_ app: AudioApp) -> Bool {
-        processMonitor.apps.contains { $0.bundleID == app.bundleID }
-    }
-
     /// Keeps an app in the list while it isn't playing, so its volume can be
     /// set before its first sound; syncTaps applies it once the app's process
     /// registers with the HAL.

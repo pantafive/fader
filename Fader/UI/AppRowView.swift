@@ -46,12 +46,6 @@ struct AppRowView: View {
                     Image(systemName: "pin.fill")
                         .font(.system(size: 8))
                         .foregroundStyle(.tertiary)
-                    if !engine.isRunning(app) {
-                        Text("not running")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
                 }
                 Spacer()
                 // A routed app's loudness lives on its per-device sliders, so
