@@ -28,6 +28,7 @@ struct AppRowView: View {
     var body: some View {
         let entry = engine.volume(for: app)
         let routeUIDs = engine.routeUIDs(for: app)
+        let isPinned = engine.isPinned(app)
         // A paused (silent, non-neutral) row dims so it reads apart from live
         // ones — but the pinned-device card stays bright: on a paused app its
         // outputs are exactly what the user wants to see.
@@ -41,6 +42,17 @@ struct AppRowView: View {
                 Text(app.name)
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
+                if isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 8))
+                        .foregroundStyle(.tertiary)
+                    if !engine.isRunning(app) {
+                        Text("not running")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
                 Spacer()
                 // A routed app's loudness lives on its per-device sliders, so
                 // the app-level percentage gives way to them.
@@ -84,6 +96,9 @@ struct AppRowView: View {
         .animation(.easeOut(duration: 0.2), value: app.isPlaying)
         .contextMenu {
             Button("Reset to 100%") { engine.reset(app) }
+            if isPinned {
+                Button("Remove from List") { engine.unpin(app) }
+            }
             if !engine.routeUIDs(for: app).isEmpty {
                 Button("Play on default output") { engine.clearRoute(for: app) }
             }
