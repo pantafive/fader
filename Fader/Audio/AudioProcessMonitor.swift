@@ -87,43 +87,45 @@ final class AudioProcessMonitor {
         }
 
         struct Group {
-            let app: NSRunningApplication
+            let id: pid_t
+            let key: String
+            let name: String
+            let isRegular: Bool
             var objects: [AudioObjectID] = []
             var playing = false
             var recording = false
         }
-        var groups: [pid_t: Group] = [:]
+        var groups: [String: Group] = [:]
 
         for objectID in objectIDs {
             guard let pid = try? objectID.readProcessPID() else { continue }
 
             // Helper processes answer to the app the user knows; a browser tab's
-            // audio belongs to the browser.
-            let ownerPID = Self.responsiblePID(for: pid)
-            guard let running = NSRunningApplication(processIdentifier: ownerPID)
-                ?? NSRunningApplication(processIdentifier: pid),
-                let bundleID = running.bundleIdentifier,
-                bundleID != Bundle.main.bundleIdentifier
-            else { continue }
+            // audio belongs to the browser. A standalone program started from a
+            // terminal, an IDE or an agent (a game, a test run, a CLI player)
+            // gets its own row instead of hiding inside the app that launched it.
+            guard let identity = Self.identity(for: pid) else { continue }
 
-            let key = running.processIdentifier
-            var group = groups[key] ?? Group(app: running)
+            var group = groups[identity.key] ?? Group(
+                id: identity.id, key: identity.key, name: identity.name,
+                isRegular: identity.isRegular
+            )
             group.objects.append(objectID)
             group.playing = group.playing || objectID.readProcessIsRunningOutput()
             group.recording = group.recording || objectID.readProcessIsRunningInput()
-            groups[key] = group
+            groups[identity.key] = group
         }
 
-        var nextApps = groups.compactMap { pid, group -> AudioApp? in
+        var nextApps = groups.values.compactMap { group -> AudioApp? in
             // Regular apps always; agents and helpers only while they actually
             // play or record — keeps Control Center, Siri, and GPU helpers out
             // without dropping background recorders (meeting helpers).
-            guard group.app.activationPolicy == .regular || group.playing || group.recording
+            guard group.isRegular || group.playing || group.recording
             else { return nil }
             return AudioApp(
-                id: pid,
-                bundleID: group.app.bundleIdentifier ?? "",
-                name: group.app.localizedName ?? group.app.bundleIdentifier ?? "pid \(pid)",
+                id: group.id,
+                bundleID: group.key,
+                name: group.name,
                 objectIDs: group.objects.sorted(),
                 isPlaying: group.playing,
                 isRecording: group.recording
@@ -145,6 +147,63 @@ final class AudioProcessMonitor {
         }
     }
 
+    // MARK: - Process identity
+
+    struct Identity {
+        let id: pid_t
+        /// Volume/tap key: the bundle identifier for apps, `exe:<path>` for
+        /// standalone programs (see `ProcessIdentity`).
+        let key: String
+        let name: String
+        let isRegular: Bool
+    }
+
+    static func identity(for pid: pid_t) -> Identity? {
+        let ownBundleID = Bundle.main.bundleIdentifier
+        let ownerPID = responsiblePID(for: pid)
+        let owner = NSRunningApplication(processIdentifier: ownerPID)
+        let process = NSRunningApplication(processIdentifier: pid)
+
+        switch ProcessIdentity.resolve(
+            pid: pid,
+            ownerPID: ownerPID,
+            executablePath: executablePath(for: pid),
+            ownerBundlePath: owner?.bundleURL?.standardizedFileURL.path,
+            processBundleID: process?.bundleIdentifier
+        ) {
+        case let .ownBundle(bundleID):
+            guard bundleID != ownBundleID else { return nil }
+            return Identity(
+                id: pid, key: bundleID,
+                name: process?.localizedName ?? bundleID,
+                isRegular: process?.activationPolicy == .regular
+            )
+        case let .standalone(key, name):
+            return Identity(
+                id: pid, key: key,
+                name: process?.localizedName ?? name,
+                isRegular: process?.activationPolicy == .regular
+            )
+        case .responsibleApp:
+            guard let running = owner ?? process,
+                  let bundleID = running.bundleIdentifier,
+                  bundleID != ownBundleID
+            else { return nil }
+            return Identity(
+                id: running.processIdentifier, key: bundleID,
+                name: running.localizedName ?? bundleID,
+                isRegular: running.activationPolicy == .regular
+            )
+        }
+    }
+
+    static func executablePath(for pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        guard length > 0 else { return nil }
+        return URL(fileURLWithPath: String(cString: buffer)).standardizedFileURL.path
+    }
+
     // MARK: - Responsible process lookup
 
     private typealias ResponsiblePIDFunction = @convention(c) (pid_t) -> pid_t
@@ -162,7 +221,7 @@ final class AudioProcessMonitor {
         return unsafeBitCast(symbol, to: ResponsiblePIDFunction.self)
     }()
 
-    private static func responsiblePID(for pid: pid_t) -> pid_t {
+    static func responsiblePID(for pid: pid_t) -> pid_t {
         guard let function = responsiblePIDFunction else { return pid }
         let owner = function(pid)
         return owner > 0 ? owner : pid
