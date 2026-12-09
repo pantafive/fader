@@ -18,7 +18,7 @@ struct AddAppButton: View {
         .help("Keep an app in this list before it plays")
     }
 
-    /// The popover closes once the panel takes focus, so the pick goes
+    /// The popover may close while the panel is up, so the pick goes
     /// straight to the engine rather than through view state.
     private func chooseApps() {
         let panel = NSOpenPanel()
@@ -26,6 +26,14 @@ struct AddAppButton: View {
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.allowsMultipleSelection = true
         panel.prompt = "Add"
+        // The popover floats at pop-up-menu level and would cover the
+        // panel's file list. The sandboxed panel ignores its own level, so
+        // drop the popover (the window this click came from) below it
+        // while the panel is up.
+        let popover = NSApp.currentEvent?.window
+        let popoverLevel = popover?.level
+        popover?.level = .normal
+        defer { if let popoverLevel { popover?.level = popoverLevel } }
         // An accessory app's panel opens behind the frontmost app otherwise.
         NSApp.activate()
         guard panel.runModal() == .OK else { return }
