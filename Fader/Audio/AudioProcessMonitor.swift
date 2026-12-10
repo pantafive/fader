@@ -12,6 +12,10 @@ final class AudioProcessMonitor {
     private static let logger = Logger(subsystem: "dev.pantafive.fader", category: "AudioProcessMonitor")
 
     private(set) var apps: [AudioApp] = []
+    /// Pinned bundles stay listed while silent, whatever their activation
+    /// policy: an agent that only dings would otherwise surface on the 2 s
+    /// playing poll — after the sound is over — and lose its tap in between.
+    @ObservationIgnored var retainedBundleIDs: Set<String> = []
 
     @ObservationIgnored private var listListener: HALListener?
     @ObservationIgnored private var pendingRefresh: Task<Void, Never>?
@@ -119,6 +123,7 @@ final class AudioProcessMonitor {
             // play or record — keeps Control Center, Siri, and GPU helpers out
             // without dropping background recorders (meeting helpers).
             guard group.app.activationPolicy == .regular || group.playing || group.recording
+                || retainedBundleIDs.contains(group.app.bundleIdentifier ?? "")
             else { return nil }
             return AudioApp(
                 id: pid,
