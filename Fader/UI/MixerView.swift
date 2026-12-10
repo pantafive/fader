@@ -50,7 +50,7 @@ struct MixerView: View {
                         appZones: appRouteZones,
                         onRouteHover: { routeTargetBundleID = $0 },
                         onRoute: { bundleID, device in
-                            if let app = engine.processMonitor.apps.first(where: { $0.bundleID == bundleID }) {
+                            if let app = mixerApps.first(where: { $0.bundleID == bundleID }) {
                                 engine.route(app, to: device)
                             }
                         }
@@ -208,10 +208,9 @@ struct MixerView: View {
         }
     }
 
-    /// Apps audible right now, plus silent ones the user has adjusted —
-    /// hiding those would strand their saved volume.
     private var mixerApps: [AudioApp] {
-        engine.processMonitor.apps.filter { $0.isPlaying || !engine.volume(for: $0).isNeutral }
+        AudioApp.mixerRows(running: engine.processMonitor.apps, pinned: engine.pinnedApps,
+                           volumes: engine.volumes)
     }
 
     @ViewBuilder
@@ -225,6 +224,7 @@ struct MixerView: View {
                        message: "Per-app volume is paused while playing to multiple outputs")
         } else if mixerApps.isEmpty {
             emptyState(icon: "waveform.slash", message: "Nothing is playing")
+            AddAppButton()
         } else {
             // MenuBarExtra windows size to the content's ideal height, and a
             // ScrollView's ideal height is zero — give it an explicit one.
@@ -242,7 +242,9 @@ struct MixerView: View {
                     : AppRowView.routedHeaderHeight + CGFloat(pins) * AppRowView.routeDeviceHeight)
             }
             let rows = VStack(spacing: 8) {
-                ForEach(apps) { app in
+                // Keyed by bundle: a pinned row keeps its identity when the app
+                // launches and its placeholder id becomes a pid.
+                ForEach(apps, id: \.bundleID) { app in
                     AppRowView(app: app, isRouteTarget: routeTargetBundleID == app.bundleID)
                 }
             }
@@ -260,6 +262,7 @@ struct MixerView: View {
                 #else
                     ScrollView { rows }.frame(height: listHeight)
                 #endif
+                AddAppButton()
             }
         }
     }

@@ -27,12 +27,15 @@ final class MixerEngine {
     private(set) var isStarted = false
 
     private(set) var volumes: [String: AppVolume] = [:]
+    /// In the order added; MixerEngine+Pinning manages the list.
+    var pinnedApps: [PinnedApp] = []
 
     @ObservationIgnored var taps: [String: ProcessTap] = [:]
     /// One volume control per pinned-and-present device, keyed by UID — each
     /// routed output gets its own slider, like multi-output members.
     @ObservationIgnored private var routeVolumes: [String: DeviceVolumeController] = [:]
     @ObservationIgnored private let store = VolumeStore()
+    @ObservationIgnored let pinnedStore = PinnedAppStore()
     @ObservationIgnored private var deviceListener: HALListener?
     @ObservationIgnored private var serviceRestartListener: HALListener?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -59,6 +62,8 @@ final class MixerEngine {
 
     func start() {
         volumes = store.load()
+        pinnedApps = pinnedStore.load()
+        processMonitor.retainedBundleIDs = Set(pinnedApps.map(\.bundleID))
         processMonitor.start()
         systemVolume.start()
         deviceMonitor.start()
@@ -272,6 +277,9 @@ final class MixerEngine {
     /// Make-before-break: the replacement starts before the old tap goes, so
     /// the app is never left on its native output at full volume in between.
     private func installTap(for app: AudioApp, entry: AppVolume) {
+        // A pinned app that isn't running has no process to tap yet; its
+        // entry is saved and syncTaps applies it when the process appears.
+        guard !app.objectIDs.isEmpty else { return }
         let bundleID = app.bundleID
         let old = taps[bundleID]
         do {
