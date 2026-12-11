@@ -53,11 +53,45 @@ struct ProcessIdentityTests {
     func unbundledSelfResponsible() {
         let result = ProcessIdentity.resolve(
             pid: 300, ownerPID: 300,
-            executablePath: "/opt/homebrew/bin/mpv",
+            executablePath: "/Users/me/bin/ding",
             ownerBundlePath: nil,
             processBundleID: nil
         )
-        #expect(result == .standalone(key: "exe:/opt/homebrew/bin/mpv", name: "mpv"))
+        #expect(result == .standalone(key: "exe:/Users/me/bin/ding", name: "ding"))
+    }
+
+    @Test("a Homebrew program keeps its key across upgrades")
+    func homebrewKeyIsVersionless() {
+        // The kernel reports the keg path, not the /opt/homebrew/bin link.
+        let result = ProcessIdentity.resolve(
+            pid: 300, ownerPID: 100,
+            executablePath: "/opt/homebrew/Cellar/ffmpeg/9.1_2/bin/ffplay",
+            ownerBundlePath: "/Applications/Utilities/Terminal.app",
+            processBundleID: nil
+        )
+        #expect(result == .standalone(key: "exe:/opt/homebrew/opt/ffmpeg/bin/ffplay", name: "ffplay"))
+        #expect(ProcessIdentity.standaloneKey(forExecutablePath: "/usr/local/Cellar/mpv/0.40.0/bin/mpv")
+            == "exe:/usr/local/opt/mpv/bin/mpv")
+    }
+
+    @Test("paths outside a Homebrew keg are kept as they are")
+    func nonKegPathsUnchanged() {
+        for path in [
+            "/Users/me/games/out/build/splitsecond",
+            "/Users/me/Cellar/ffmpeg/9.1/bin/ffplay", // not a Homebrew prefix
+            "/opt/homebrew/Cellar/ffmpeg/9.1", // the keg itself, not a file in it
+        ] {
+            #expect(ProcessIdentity.standaloneKey(forExecutablePath: path) == "exe:" + path)
+        }
+    }
+
+    @Test("saved keys with a keg path migrate; other keys stay")
+    func migratedKey() {
+        #expect(ProcessIdentity.migratedKey("exe:/opt/homebrew/Cellar/ffmpeg/9.1/bin/ffplay")
+            == "exe:/opt/homebrew/opt/ffmpeg/bin/ffplay")
+        #expect(ProcessIdentity.migratedKey("exe:/opt/homebrew/opt/ffmpeg/bin/ffplay")
+            == "exe:/opt/homebrew/opt/ffmpeg/bin/ffplay")
+        #expect(ProcessIdentity.migratedKey("com.example.Cellar") == "com.example.Cellar")
     }
 
     @Test("a regular app keeps its bundle row")

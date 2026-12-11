@@ -57,7 +57,31 @@ struct VolumeStore {
     }
 
     func load() -> [String: AppVolume] {
-        defaults.loadJSON([String: AppVolume].self, forKey: Self.key) ?? [:]
+        let saved = defaults.loadJSON([String: AppVolume].self, forKey: Self.key) ?? [:]
+        let migrated = Self.migrated(saved)
+        if migrated != saved { save(migrated) }
+        return migrated
+    }
+
+    /// Rewrites keys saved in an older form (see `ProcessIdentity.migratedKey`).
+    /// When several old keys collapse into one, an entry already under the
+    /// new key wins, then the old key that sorts last numerically: the
+    /// newest version, the one in use most recently.
+    static func migrated(_ volumes: [String: AppVolume]) -> [String: AppVolume] {
+        var result: [String: AppVolume] = [:]
+        var sources: [String: String] = [:]
+        for (oldKey, entry) in volumes {
+            let key = ProcessIdentity.migratedKey(oldKey)
+            if let previous = sources[key] {
+                let previousIsCurrent = previous == key
+                let wins = oldKey == key
+                    || (!previousIsCurrent && oldKey.compare(previous, options: .numeric) == .orderedDescending)
+                guard wins else { continue }
+            }
+            result[key] = entry
+            sources[key] = oldKey
+        }
+        return result
     }
 
     func save(_ volumes: [String: AppVolume]) {
