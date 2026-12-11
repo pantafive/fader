@@ -15,11 +15,20 @@ struct PinnedAppStoreTests {
     func roundTrip() {
         let store = makeStore()
         let apps = [
-            PinnedApp(bundleID: "com.example.zeta", name: "Zeta"),
-            PinnedApp(bundleID: "com.example.alpha", name: "Alpha"),
+            PinnedApp(key: "com.example.zeta", name: "Zeta"),
+            PinnedApp(key: "com.example.alpha", name: "Alpha"),
         ]
         store.save(apps)
         #expect(store.load() == apps)
+    }
+
+    @Test("pins saved under the old field name still load")
+    func legacyFieldName() throws {
+        let data = Data(#"[{"bundleID":"com.example.ding","name":"Ding"}]"#.utf8)
+        let apps = try JSONDecoder().decode([PinnedApp].self, from: data)
+        #expect(apps == [PinnedApp(key: "com.example.ding", name: "Ding")])
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(apps)) as? [[String: String]]
+        #expect(encoded == [["bundleID": "com.example.ding", "name": "Ding"]])
     }
 
     @Test("empty defaults loads an empty list")
@@ -47,7 +56,7 @@ struct PinnedAppBundleTests {
             "CFBundleName": "ding",
             "CFBundleDisplayName": "Ding Pro",
         ])
-        #expect(PinnedApp(bundleURL: url) == PinnedApp(bundleID: "com.example.ding", name: "Ding Pro"))
+        #expect(PinnedApp(bundleURL: url) == PinnedApp(key: "com.example.ding", name: "Ding Pro"))
     }
 
     @Test("falls back to the file name when the bundle names nothing")
@@ -65,18 +74,18 @@ struct PinnedAppBundleTests {
 
 @Suite("Mixer rows")
 struct MixerRowsTests {
-    private func running(_ id: pid_t, _ bundleID: String, _ name: String, playing: Bool) -> AudioApp {
-        AudioApp(id: id, bundleID: bundleID, name: name, objectIDs: [AudioObjectID(id)],
+    private func running(_ id: pid_t, _ key: String, _ name: String, playing: Bool) -> AudioApp {
+        AudioApp(id: id, key: key, name: name, objectIDs: [AudioObjectID(id)],
                  isPlaying: playing, isRecording: false)
     }
 
     @Test("a pinned app that isn't running gets an idle row")
     func idlePinnedRow() throws {
-        let rows = AudioApp.mixerRows(running: [], pinned: [PinnedApp(bundleID: "com.example.ding", name: "Ding")],
+        let rows = AudioApp.mixerRows(running: [], pinned: [PinnedApp(key: "com.example.ding", name: "Ding")],
                                       volumes: [:])
         let row = try #require(rows.first)
         #expect(rows.count == 1)
-        #expect(row.bundleID == "com.example.ding")
+        #expect(row.key == "com.example.ding")
         #expect(row.name == "Ding")
         #expect(row.objectIDs.isEmpty)
         #expect(!row.isPlaying)
@@ -87,7 +96,7 @@ struct MixerRowsTests {
     func runningMerges() {
         let rows = AudioApp.mixerRows(
             running: [running(42, "com.example.ding", "Ding Live", playing: true)],
-            pinned: [PinnedApp(bundleID: "com.example.ding", name: "Ding")],
+            pinned: [PinnedApp(key: "com.example.ding", name: "Ding")],
             volumes: [:]
         )
         #expect(rows.map(\.id) == [42])
@@ -103,13 +112,13 @@ struct MixerRowsTests {
                 running(3, "com.example.adjusted", "Adjusted", playing: false),
                 running(4, "com.example.neutral", "Neutral", playing: false),
             ],
-            pinned: [PinnedApp(bundleID: "com.example.pinned", name: "Pinned")],
+            pinned: [PinnedApp(key: "com.example.pinned", name: "Pinned")],
             volumes: [
                 "com.example.adjusted": AppVolume(volume: 0.4),
                 "com.example.neutral": AppVolume(),
             ]
         )
-        #expect(rows.map(\.bundleID) == ["com.example.adjusted", "com.example.pinned"])
+        #expect(rows.map(\.key) == ["com.example.adjusted", "com.example.pinned"])
     }
 
     @Test("playing rows lead, idle pinned rows sort by name with the rest")
@@ -120,9 +129,9 @@ struct MixerRowsTests {
                 running(6, "com.example.chat", "Chat", playing: false),
             ],
             pinned: [
-                PinnedApp(bundleID: "com.example.zap", name: "Zap"),
-                PinnedApp(bundleID: "com.example.bell", name: "Bell"),
-                PinnedApp(bundleID: "com.example.chat", name: "Chat"),
+                PinnedApp(key: "com.example.zap", name: "Zap"),
+                PinnedApp(key: "com.example.bell", name: "Bell"),
+                PinnedApp(key: "com.example.chat", name: "Chat"),
             ],
             volumes: [:]
         )

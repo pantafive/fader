@@ -6,11 +6,18 @@ import CoreAudio
 /// under the responsible application here.
 struct AudioApp: Identifiable, Hashable {
     let id: pid_t
-    let bundleID: String
+    /// Volume, tap and pin key: the bundle identifier for an app,
+    /// `exe:<path>` for a program without a bundle (see `ProcessIdentity`).
+    let key: String
     let name: String
     let objectIDs: [AudioObjectID]
     let isPlaying: Bool
     let isRecording: Bool
+
+    /// The app's bundle identifier; nil for a program without a bundle.
+    var bundleID: String? {
+        key.hasPrefix(ProcessIdentity.standaloneKeyPrefix) ? nil : key
+    }
 
     /// App icon resolved through NSRunningApplication; cheap, AppKit caches it.
     @MainActor
@@ -19,13 +26,13 @@ struct AudioApp: Identifiable, Hashable {
             // Render harness has no live process behind its demo pids; fetch the
             // real icon by bundle id so screenshots show app marks, not the grey
             // generic-application placeholder.
-            if RenderHarness.isActive, let demo = RenderHarness.demoIcon(forBundleID: bundleID) {
+            if RenderHarness.isActive, let bundleID, let demo = RenderHarness.demoIcon(forBundleID: bundleID) {
                 return demo
             }
         #endif
         if let icon = NSRunningApplication(processIdentifier: id)?.icon { return icon }
         // A pinned app that isn't running has no process to ask.
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+        if let bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
             return NSWorkspace.shared.icon(forFile: url.path)
         }
         return NSWorkspace.shared.icon(for: .applicationBundle)
@@ -39,14 +46,14 @@ extension AudioApp {
     /// runs keeps its single row: the running entry replaces the idle one.
     static func mixerRows(running: [AudioApp], pinned: [PinnedApp],
                           volumes: [String: AppVolume]) -> [AudioApp] {
-        let pinnedIDs = Set(pinned.map(\.bundleID))
-        let runningIDs = Set(running.map(\.bundleID))
+        let pinnedIDs = Set(pinned.map(\.key))
+        let runningIDs = Set(running.map(\.key))
         var rows = running.filter {
-            $0.isPlaying || pinnedIDs.contains($0.bundleID) || volumes[$0.bundleID]?.isNeutral == false
+            $0.isPlaying || pinnedIDs.contains($0.key) || volumes[$0.key]?.isNeutral == false
         }
-        for (index, app) in pinned.enumerated() where !runningIDs.contains(app.bundleID) {
+        for (index, app) in pinned.enumerated() where !runningIDs.contains(app.key) {
             // Negative ids can't collide with a real pid.
-            rows.append(AudioApp(id: -pid_t(index + 1), bundleID: app.bundleID, name: app.name,
+            rows.append(AudioApp(id: -pid_t(index + 1), key: app.key, name: app.name,
                                  objectIDs: [], isPlaying: false, isRecording: false))
         }
         // Same order AudioProcessMonitor publishes: playing first, then by name.
@@ -59,16 +66,16 @@ extension AudioApp {
 
 extension AudioApp {
     /// Multiple independently launched copies of one application can own
-    /// different HAL process objects while sharing a bundle identifier. Fader
-    /// exposes one slider per bundle, so fold those copies together instead of
+    /// different HAL process objects while sharing a key. Fader exposes one
+    /// slider per key, so fold those copies together instead of
     /// letting a duplicate dictionary key trap the main actor.
-    static func coalescedByBundleID(_ apps: [AudioApp]) -> [AudioApp] {
+    static func coalescedByKey(_ apps: [AudioApp]) -> [AudioApp] {
         var indices: [String: Int] = [:]
         var result: [AudioApp] = []
 
         for app in apps {
-            guard let index = indices[app.bundleID] else {
-                indices[app.bundleID] = result.count
+            guard let index = indices[app.key] else {
+                indices[app.key] = result.count
                 result.append(app)
                 continue
             }
@@ -77,7 +84,7 @@ extension AudioApp {
             let representative = existing.id <= app.id ? existing : app
             result[index] = AudioApp(
                 id: representative.id,
-                bundleID: app.bundleID,
+                key: app.key,
                 name: representative.name,
                 objectIDs: Array(Set(existing.objectIDs + app.objectIDs)).sorted(),
                 isPlaying: existing.isPlaying || app.isPlaying,

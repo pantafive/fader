@@ -63,7 +63,7 @@ final class MixerEngine {
     func start() {
         volumes = store.load()
         pinnedApps = pinnedStore.load()
-        processMonitor.retainedBundleIDs = Set(pinnedApps.map(\.bundleID))
+        processMonitor.retainedKeys = Set(pinnedApps.map(\.key))
         processMonitor.start()
         systemVolume.start()
         deviceMonitor.start()
@@ -86,17 +86,17 @@ final class MixerEngine {
     }
 
     func volume(for app: AudioApp) -> AppVolume {
-        volumes[app.bundleID] ?? AppVolume()
+        volumes[app.key] ?? AppVolume()
     }
 
     func setVolume(_ value: Float, for app: AudioApp) {
-        var entry = volumes[app.bundleID] ?? AppVolume()
+        var entry = volumes[app.key] ?? AppVolume()
         entry.volume = max(0, min(1, value))
         apply(entry, to: app)
     }
 
     func toggleMute(for app: AudioApp) {
-        var entry = volumes[app.bundleID] ?? AppVolume()
+        var entry = volumes[app.key] ?? AppVolume()
         entry.isMuted.toggle()
         apply(entry, to: app)
     }
@@ -114,9 +114,9 @@ final class MixerEngine {
 
     /// Drops the tap for an app, restoring its native audio path.
     func reset(_ app: AudioApp) {
-        volumes[app.bundleID] = nil
+        volumes[app.key] = nil
         store.save(volumes)
-        releaseTap(app.bundleID)
+        releaseTap(app.key)
     }
 
     /// Smooths the volume jump when Fader exits. A tap mutes the app's native
@@ -196,13 +196,13 @@ final class MixerEngine {
     }
 
     private func apply(_ entry: AppVolume, to app: AudioApp) {
-        volumes[app.bundleID] = entry
+        volumes[app.key] = entry
         scheduleSave()
 
-        if let tap = taps[app.bundleID] {
+        if let tap = taps[app.key] {
             tap.volume = entry.volume
             tap.isMuted = entry.isMuted
-            scheduleNeutralTeardown(for: app.bundleID)
+            scheduleNeutralTeardown(for: app.key)
         } else if !entry.isNeutral {
             installTap(for: app, entry: entry)
         }
@@ -211,15 +211,15 @@ final class MixerEngine {
     /// Back at 100% the tap must go: the app's audio otherwise keeps coming
     /// out of Fader's process, so capture that excludes the app itself
     /// (Discord screen share) picks it up. Waits for the slider to settle.
-    private func scheduleNeutralTeardown(for bundleID: String) {
-        neutralTeardownTasks.removeValue(forKey: bundleID)?.cancel()
-        guard volumes[bundleID]?.isNeutral == true else { return }
-        neutralTeardownTasks[bundleID] = Task { @MainActor [weak self] in
+    private func scheduleNeutralTeardown(for key: String) {
+        neutralTeardownTasks.removeValue(forKey: key)?.cancel()
+        guard volumes[key]?.isNeutral == true else { return }
+        neutralTeardownTasks[key] = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled, let self, volumes[bundleID]?.isNeutral == true else { return }
-            neutralTeardownTasks[bundleID] = nil
-            volumes[bundleID] = nil
-            releaseTap(bundleID)
+            guard !Task.isCancelled, let self, volumes[key]?.isNeutral == true else { return }
+            neutralTeardownTasks[key] = nil
+            volumes[key] = nil
+            releaseTap(key)
         }
     }
 
@@ -236,24 +236,24 @@ final class MixerEngine {
     /// Ensures every non-neutral running app has a live tap covering its
     /// current process set, and every gone app's tap is released.
     func syncTaps() {
-        let apps = AudioApp.coalescedByBundleID(processMonitor.apps)
-        let running = Dictionary(uniqueKeysWithValues: apps.map { ($0.bundleID, $0) })
+        let apps = AudioApp.coalescedByKey(processMonitor.apps)
+        let running = Dictionary(uniqueKeysWithValues: apps.map { ($0.key, $0) })
 
-        for (bundleID, tap) in taps {
-            guard let app = running[bundleID], let entry = volumes[bundleID] else {
-                releaseTap(bundleID)
+        for (key, tap) in taps {
+            guard let app = running[key], let entry = volumes[key] else {
+                releaseTap(key)
                 continue
             }
             // A browser that spawns a new media child needs the tap rebuilt —
             // the old one keeps muting only the processes it was born with.
-            if tap.processObjectIDs != app.objectIDs || rebuildPending.contains(bundleID) {
+            if tap.processObjectIDs != app.objectIDs || rebuildPending.contains(key) {
                 installTap(for: app, entry: entry)
             } else {
                 tap.updatePlaybackState(isPlaying: app.isPlaying)
             }
         }
-        for (bundleID, entry) in volumes where !entry.isNeutral {
-            guard taps[bundleID] == nil, let app = running[bundleID] else { continue }
+        for (key, entry) in volumes where !entry.isNeutral {
+            guard taps[key] == nil, let app = running[key] else { continue }
             installTap(for: app, entry: entry)
         }
         syncRouteVolumes()
@@ -280,25 +280,25 @@ final class MixerEngine {
         // A pinned app that isn't running has no process to tap yet; its
         // entry is saved and syncTaps applies it when the process appears.
         guard !app.objectIDs.isEmpty else { return }
-        let bundleID = app.bundleID
-        let old = taps[bundleID]
+        let key = app.key
+        let old = taps[key]
         do {
             guard let tap = try makeTap(for: app, entry: entry, replacing: old) else {
-                releaseTap(bundleID)
+                releaseTap(key)
                 return
             }
-            taps[bundleID] = tap
+            taps[key] = tap
             if tap.isHeld {
-                rebuildPending.insert(bundleID)
+                rebuildPending.insert(key)
                 scheduleTapRetry()
             } else {
-                rebuildPending.remove(bundleID)
+                rebuildPending.remove(key)
                 tapFailures = 0
                 needsAudioCapturePermission = false
             }
             if let old { retire(old) }
         } catch {
-            Self.logger.error("Tap failed for \(bundleID): \(error.localizedDescription)")
+            Self.logger.error("Tap failed for \(key): \(error.localizedDescription)")
             if let halError = error as? HALError, halError.isPermissionDenied {
                 needsAudioCapturePermission = true
                 if old == nil { return }
@@ -309,7 +309,7 @@ final class MixerEngine {
             guard let old else { return }
             switch TapRebuildPolicy.brokenTap(isAlive: old.isAlive, isHeld: old.isHeld) {
             case .hold:
-                rebuildPending.insert(bundleID)
+                rebuildPending.insert(key)
                 old.holdSilent()
             case .keepPlaying:
                 break
@@ -322,18 +322,18 @@ final class MixerEngine {
     /// too — devices re-publish under an old UID), aggregate died, or resolve
     /// failed; a wedged tap keeps its app muted until its replacement runs.
     func reconcileTapRouting() {
-        for (bundleID, tap) in taps {
-            guard let entry = volumes[bundleID] else { continue }
+        for (key, tap) in taps {
+            guard let entry = volumes[key] else { continue }
             if let desired = try? resolvedOutputs(for: entry),
                desired == tap.activatedOutputs, tap.isAlive { continue }
-            rebuildPending.insert(bundleID)
+            rebuildPending.insert(key)
         }
         syncTaps()
     }
 
     private func rebuildTap(for app: AudioApp, entry: AppVolume) {
         if entry.isNeutral {
-            releaseTap(app.bundleID)
+            releaseTap(app.key)
         } else {
             installTap(for: app, entry: entry)
         }
@@ -346,7 +346,7 @@ final class MixerEngine {
 extension MixerEngine {
     /// The UIDs an app is pinned to, present or not — drives the route chips.
     func routeUIDs(for app: AudioApp) -> [String] {
-        volumes[app.bundleID]?.outputDeviceUIDs ?? []
+        volumes[app.key]?.outputDeviceUIDs ?? []
     }
 
     /// Name of a pinned device by UID, when it is still present.
@@ -363,10 +363,10 @@ extension MixerEngine {
     /// pinned. Routing forces a tap even at unity gain (the tap IS the route),
     /// so the tap is rebuilt to fan its aggregate out to the new device set.
     func route(_ app: AudioApp, to device: AudioDevice) {
-        var entry = volumes[app.bundleID] ?? AppVolume()
+        var entry = volumes[app.key] ?? AppVolume()
         guard !entry.outputDeviceUIDs.contains(device.uid) else { return }
         entry.outputDeviceUIDs.append(device.uid)
-        volumes[app.bundleID] = entry
+        volumes[app.key] = entry
         scheduleSave()
         rebuildTap(for: app, entry: entry)
     }
@@ -374,9 +374,9 @@ extension MixerEngine {
     /// Drops one pinned device. The app keeps playing on whatever remains, and
     /// returns to the default once the last pin is gone.
     func unroute(_ app: AudioApp, from uid: String) {
-        guard var entry = volumes[app.bundleID], entry.outputDeviceUIDs.contains(uid) else { return }
+        guard var entry = volumes[app.key], entry.outputDeviceUIDs.contains(uid) else { return }
         entry.outputDeviceUIDs.removeAll { $0 == uid }
-        volumes[app.bundleID] = entry.isNeutral ? nil : entry
+        volumes[app.key] = entry.isNeutral ? nil : entry
         scheduleSave()
         rebuildTap(for: app, entry: entry)
     }
@@ -384,9 +384,9 @@ extension MixerEngine {
     /// Clears every route, returning the app to the default output. Drops the
     /// tap when nothing else (volume or mute) keeps the app non-neutral.
     func clearRoute(for app: AudioApp) {
-        guard var entry = volumes[app.bundleID], !entry.outputDeviceUIDs.isEmpty else { return }
+        guard var entry = volumes[app.key], !entry.outputDeviceUIDs.isEmpty else { return }
         entry.outputDeviceUIDs.removeAll()
-        volumes[app.bundleID] = entry.isNeutral ? nil : entry
+        volumes[app.key] = entry.isNeutral ? nil : entry
         scheduleSave()
         rebuildTap(for: app, entry: entry)
     }

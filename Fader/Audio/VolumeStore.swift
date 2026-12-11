@@ -1,6 +1,6 @@
 import Foundation
 
-/// Per-app volume settings persisted across launches, keyed by bundle identifier.
+/// Per-app volume settings persisted across launches, keyed by `AudioApp.key`.
 struct AppVolume: Codable, Equatable {
     var volume: Float = 1.0
     var isMuted: Bool = false

@@ -120,7 +120,7 @@
 
         private static func app(_ id: pid_t, _ bundleID: String, _ name: String,
                                 playing: Bool, recording: Bool = false) -> AudioApp {
-            AudioApp(id: id, bundleID: bundleID, name: name, objectIDs: [],
+            AudioApp(id: id, key: bundleID, name: name, objectIDs: [],
                      isPlaying: playing, isRecording: recording)
         }
 

@@ -24,10 +24,10 @@ struct MixerView: View {
             _isPairTarget = State(initialValue: pairTargeted)
         }
     #endif
-    /// App-row frames (bundleID → global) and the row a device is hovering —
+    /// App-row frames (row key → global) and the row a device is hovering —
     /// the drop targets for routing an app to a non-default output device.
     @State private var appRouteZones: [String: CGRect] = [:]
-    @State private var routeTargetBundleID: String?
+    @State private var routeTargetKey: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -48,9 +48,9 @@ struct MixerView: View {
                         onPairHover: { isPairTarget = $0 },
                         onPair: { engine.pair($0) },
                         appZones: appRouteZones,
-                        onRouteHover: { routeTargetBundleID = $0 },
-                        onRoute: { bundleID, device in
-                            if let app = mixerApps.first(where: { $0.bundleID == bundleID }) {
+                        onRouteHover: { routeTargetKey = $0 },
+                        onRoute: { key, device in
+                            if let app = mixerApps.first(where: { $0.key == key }) {
                                 engine.route(app, to: device)
                             }
                         }
@@ -242,10 +242,10 @@ struct MixerView: View {
                     : AppRowView.routedHeaderHeight + CGFloat(pins) * AppRowView.routeDeviceHeight)
             }
             let rows = VStack(spacing: 8) {
-                // Keyed by bundle: a pinned row keeps its identity when the app
+                // Keyed by row key: a pinned row keeps its identity when the app
                 // launches and its placeholder id becomes a pid.
-                ForEach(apps, id: \.bundleID) { app in
-                    AppRowView(app: app, isRouteTarget: routeTargetBundleID == app.bundleID)
+                ForEach(apps, id: \.key) { app in
+                    AppRowView(app: app, isRouteTarget: routeTargetKey == app.key)
                 }
             }
             .padding(.vertical, 2)

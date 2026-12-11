@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Collects each app row's frame in global space so a device dragged out of
 /// the list can be dropped onto a row to route that app's audio there. Keyed
-/// by bundle identifier; last writer wins on the rare key collision.
+/// by row key; last writer wins on the rare key collision.
 struct AppRouteZonePreferenceKey: PreferenceKey {
     static let defaultValue: [String: CGRect] = [:]
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
@@ -83,7 +83,7 @@ struct AppRowView: View {
             GeometryReader { proxy in
                 Color.clear.preference(
                     key: AppRouteZonePreferenceKey.self,
-                    value: [app.bundleID: proxy.frame(in: .global)]
+                    value: [app.key: proxy.frame(in: .global)]
                 )
             }
         )
