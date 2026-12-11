@@ -14,7 +14,7 @@ final class AudioProcessMonitor {
     private(set) var apps: [AudioApp] = []
     /// Keys listed while silent, whatever their activation policy: pinned
     /// apps and adjusted ones (see `AudioApp.retainedKeys`).
-    @ObservationIgnored var retainedBundleIDs: Set<String> = []
+    @ObservationIgnored var retainedKeys: Set<String> = []
 
     @ObservationIgnored private var listListener: HALListener?
     @ObservationIgnored private var pendingRefresh: Task<Void, Never>?
@@ -121,18 +121,18 @@ final class AudioProcessMonitor {
 
         var nextApps = groups.values.compactMap { group -> AudioApp? in
             guard AudioApp.isListed(key: group.key, isRegular: group.isRegular, isPlaying: group.playing,
-                                    isRecording: group.recording, retained: retainedBundleIDs)
+                                    isRecording: group.recording, retained: retainedKeys)
             else { return nil }
             return AudioApp(
                 id: group.id,
-                bundleID: group.key,
+                key: group.key,
                 name: group.name,
                 objectIDs: group.objects.sorted(),
                 isPlaying: group.playing,
                 isRecording: group.recording
             )
         }
-        nextApps = AudioApp.coalescedByBundleID(nextApps)
+        nextApps = AudioApp.coalescedByKey(nextApps)
 
         // Playing apps first, then alphabetical; stable for equal keys.
         nextApps.sort {

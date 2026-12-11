@@ -13,7 +13,7 @@ struct DeviceListSection: View {
     var pairZone: CGRect = .null
     var onPairHover: ((Bool) -> Void)?
     var onPair: ((AudioDevice) -> Void)?
-    /// App rows (bundleID → global frame) a dragged device can drop onto to
+    /// App rows (row key → global frame) a dragged device can drop onto to
     /// route that app's audio there. Empty disables routing.
     var appZones: [String: CGRect] = [:]
     var onRouteHover: ((String?) -> Void)?
@@ -119,8 +119,8 @@ struct DeviceListSection: View {
                 onPair(main[index])
                 return
             }
-            if let onRoute, let bundleID = appZones.first(where: { $0.value.contains(location) })?.key {
-                onRoute(bundleID, main[index])
+            if let onRoute, let key = appZones.first(where: { $0.value.contains(location) })?.key {
+                onRoute(key, main[index])
                 return
             }
             let target = dragTarget(from: index, main: main)

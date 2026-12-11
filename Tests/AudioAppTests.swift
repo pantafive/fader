@@ -7,7 +7,7 @@ struct AudioAppTests {
     func duplicateBundlesMerge() throws {
         let first = AudioApp(
             id: 40,
-            bundleID: "com.example.player",
+            key: "com.example.player",
             name: "Player copy B",
             objectIDs: [9, 7],
             isPlaying: false,
@@ -15,14 +15,14 @@ struct AudioAppTests {
         )
         let second = AudioApp(
             id: 20,
-            bundleID: "com.example.player",
+            key: "com.example.player",
             name: "Player copy A",
             objectIDs: [7, 3],
             isPlaying: true,
             isRecording: false
         )
 
-        let merged = try #require(AudioApp.coalescedByBundleID([first, second]).first)
+        let merged = try #require(AudioApp.coalescedByKey([first, second]).first)
 
         #expect(merged.id == 20)
         #expect(merged.name == "Player copy A")
@@ -34,15 +34,15 @@ struct AudioAppTests {
     @Test("different bundles retain their first-seen order")
     func distinctBundlesKeepOrder() {
         let first = AudioApp(
-            id: 1, bundleID: "com.example.first", name: "First",
+            id: 1, key: "com.example.first", name: "First",
             objectIDs: [1], isPlaying: false, isRecording: false
         )
         let second = AudioApp(
-            id: 2, bundleID: "com.example.second", name: "Second",
+            id: 2, key: "com.example.second", name: "Second",
             objectIDs: [2], isPlaying: false, isRecording: false
         )
 
-        #expect(AudioApp.coalescedByBundleID([first, second]).map(\.bundleID) == [
+        #expect(AudioApp.coalescedByKey([first, second]).map(\.key) == [
             "com.example.first", "com.example.second",
         ])
     }
@@ -53,7 +53,7 @@ struct SilentAppRetentionTests {
     @Test("pinned and adjusted apps are retained, neutral ones are not")
     func retainedKeys() {
         let keys = AudioApp.retainedKeys(
-            pinned: [PinnedApp(bundleID: "com.example.pinned", name: "Pinned")],
+            pinned: [PinnedApp(key: "com.example.pinned", name: "Pinned")],
             volumes: [
                 "exe:/Users/me/bin/ding": AppVolume(isMuted: true),
                 "com.example.quiet": AppVolume(volume: 0.3),
@@ -81,5 +81,18 @@ struct SilentAppRetentionTests {
                                   isPlaying: false, isRecording: true, retained: []))
         #expect(AudioApp.isListed(key: "com.apple.Music", isRegular: true,
                                   isPlaying: false, isRecording: false, retained: []))
+    }
+}
+
+@Suite("AudioApp key")
+struct AudioAppKeyTests {
+    @Test("a program row has a key but no bundle identifier")
+    func programHasNoBundleID() {
+        let program = AudioApp(id: 1, key: "exe:/Users/me/bin/ding", name: "ding", objectIDs: [],
+                               isPlaying: false, isRecording: false)
+        let app = AudioApp(id: 2, key: "com.example.ding", name: "Ding", objectIDs: [],
+                           isPlaying: false, isRecording: false)
+        #expect(program.bundleID == nil)
+        #expect(app.bundleID == "com.example.ding")
     }
 }

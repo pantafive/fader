@@ -5,12 +5,18 @@ import Foundation
 /// sound a short alert are otherwise gone from the list before they can be
 /// caught.
 struct PinnedApp: Codable, Equatable {
-    let bundleID: String
+    /// The row key (`AudioApp.key`).
+    let key: String
     let name: String
 
-    init(bundleID: String, name: String) {
-        self.bundleID = bundleID
+    init(key: String, name: String) {
+        self.key = key
         self.name = name
+    }
+
+    /// Saved pins keep the field name from when only apps could be pinned.
+    private enum CodingKeys: String, CodingKey {
+        case key = "bundleID", name
     }
 
     /// Nil for a bundle without an identifier: volumes are keyed by it, so
@@ -20,7 +26,7 @@ struct PinnedApp: Codable, Equatable {
         let name = ["CFBundleDisplayName", "CFBundleName"]
             .compactMap { bundle.object(forInfoDictionaryKey: $0) as? String }
             .first { !$0.isEmpty }
-        self.init(bundleID: bundleID, name: name ?? url.deletingPathExtension().lastPathComponent)
+        self.init(key: bundleID, name: name ?? url.deletingPathExtension().lastPathComponent)
     }
 
     /// A program without a bundle, picked by its executable, keyed the way
@@ -33,7 +39,7 @@ struct PinnedApp: Codable, Equatable {
             pid: 0, ownerPID: 0, executablePath: url.resolvingSymlinksInPath().path,
             ownerBundlePath: nil, processBundleID: nil
         ) else { return nil }
-        self.init(bundleID: key, name: name)
+        self.init(key: key, name: name)
     }
 }
 
