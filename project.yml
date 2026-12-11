@@ -14,7 +14,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    MARKETING_VERSION: 0.22.2
+    MARKETING_VERSION: 0.23.0
     # Sparkle compares CFBundleVersion, not the marketing string — tying them
     # together means the CI's MARKETING_VERSION override feeds both, and a
     # static build number can never silently disable updates.
@@ -77,6 +77,8 @@ targets:
         com.apple.security.device.audio-input: true
         com.apple.security.device.bluetooth: true
         com.apple.security.network.client: true
+        # A sandboxed NSOpenPanel refuses to open without it ("Add App…").
+        com.apple.security.files.user-selected.read-only: true
         # Sparkle's sandboxed-install path: the app talks to its Installer
         # XPC service over these mach names. Literal bundle id, not
         # $(PRODUCT_BUNDLE_IDENTIFIER) — release.yml re-signs with raw
@@ -96,12 +98,14 @@ targets:
       # files in) — extracting a new pure-logic source? Add it here too.
       - Tests
       - Fader/Audio/VolumeStore.swift
+      - Fader/Audio/PinnedAppStore.swift
       - Fader/Audio/DeviceUsageStore.swift
       - Fader/Audio/DevicePriorityStore.swift
       - Fader/Audio/JSONDefaults.swift
       - Fader/Audio/DeviceSymbol.swift
       - Fader/Audio/AudioDevice.swift
       - Fader/Audio/AudioApp.swift
+      - Fader/Audio/ProcessIdentity.swift
       - Fader/Audio/DevicePriorityPolicy.swift
       - Fader/Audio/InputReconnectPolicy.swift
       - Fader/Audio/MultiOutputPolicy.swift

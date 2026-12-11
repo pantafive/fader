@@ -23,8 +23,37 @@ struct AudioApp: Identifiable, Hashable {
                 return demo
             }
         #endif
-        return NSRunningApplication(processIdentifier: id)?.icon
-            ?? NSWorkspace.shared.icon(for: .applicationBundle)
+        if let icon = NSRunningApplication(processIdentifier: id)?.icon { return icon }
+        // A pinned app that isn't running has no process to ask.
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            return NSWorkspace.shared.icon(forFile: url.path)
+        }
+        return NSWorkspace.shared.icon(for: .applicationBundle)
+    }
+}
+
+extension AudioApp {
+    /// The mixer's rows: running apps that are audible, adjusted, or pinned —
+    /// hiding a silent adjusted app would strand its saved volume — plus an
+    /// idle row for each pinned app that isn't running. A pinned app that
+    /// runs keeps its single row: the running entry replaces the idle one.
+    static func mixerRows(running: [AudioApp], pinned: [PinnedApp],
+                          volumes: [String: AppVolume]) -> [AudioApp] {
+        let pinnedIDs = Set(pinned.map(\.bundleID))
+        let runningIDs = Set(running.map(\.bundleID))
+        var rows = running.filter {
+            $0.isPlaying || pinnedIDs.contains($0.bundleID) || volumes[$0.bundleID]?.isNeutral == false
+        }
+        for (index, app) in pinned.enumerated() where !runningIDs.contains(app.bundleID) {
+            // Negative ids can't collide with a real pid.
+            rows.append(AudioApp(id: -pid_t(index + 1), bundleID: app.bundleID, name: app.name,
+                                 objectIDs: [], isPlaying: false, isRecording: false))
+        }
+        // Same order AudioProcessMonitor publishes: playing first, then by name.
+        return rows.sorted {
+            if $0.isPlaying != $1.isPlaying { return $0.isPlaying }
+            return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
     }
 }
 
