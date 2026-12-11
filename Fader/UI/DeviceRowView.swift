@@ -28,6 +28,8 @@ struct DeviceIconBadge: View {
         case disconnected
     }
 
+    static let diameter: CGFloat = 26
+
     let systemName: String
     let style: Style
 
@@ -35,7 +37,7 @@ struct DeviceIconBadge: View {
         ZStack {
             Circle()
                 .fill(backgroundColor)
-                .frame(width: 26, height: 26)
+                .frame(width: Self.diameter, height: Self.diameter)
             Image(systemName: systemName)
                 .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(foregroundStyle)
@@ -177,12 +179,14 @@ struct RarelyUsedDisclosure: View {
         Button {
             if !devices.isEmpty { isExpanded.toggle() }
         } label: {
-            HStack(spacing: 8) {
+            // Chevron centered in the icon-badge column, so the title lines
+            // up with the device names above.
+            HStack(spacing: 10) {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .semibold))
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
                     .foregroundStyle(.tertiary)
-                    .frame(width: 18)
+                    .frame(width: DeviceIconBadge.diameter)
                 Text("Rarely used (\(devices.count))")
                     .font(.system(size: 12))
                     .foregroundStyle(
@@ -192,13 +196,13 @@ struct RarelyUsedDisclosure: View {
                     )
                 Spacer()
             }
-            .padding(.horizontal, 8)
-            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .padding(.horizontal, 6)
+            .contentShape(RoundedRectangle(cornerRadius: 8))
             .background(
                 isDropTarget
                     ? AnyShapeStyle(Color.accentColor.opacity(0.15))
-                    : isHovering ? AnyShapeStyle(.quaternary.opacity(0.6)) : AnyShapeStyle(.clear),
-                in: RoundedRectangle(cornerRadius: 6)
+                    : isHovering ? AnyShapeStyle(.primary.opacity(0.07)) : AnyShapeStyle(.clear),
+                in: RoundedRectangle(cornerRadius: 8)
             )
         }
         .buttonStyle(.plain)

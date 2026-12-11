@@ -153,6 +153,9 @@ struct MixerView: View {
         .padding(.horizontal, -6)
     }
 
+    /// Secondary title over a list section (Output, Bluetooth, Apps); the
+    /// active-outputs zone keeps its bolder "Sound" heading — a control
+    /// group reads differently from a list label.
     private func sectionLabel(_ text: String) -> some View {
         NativeLabel(
             text: text,
