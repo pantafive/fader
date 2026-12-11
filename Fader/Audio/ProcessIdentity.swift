@@ -162,4 +162,10 @@ enum ProcessIdentity {
                             isRegular: running.isRegular)
         }
     }
+
+    /// The executable a standalone key names; nil for a bundle identifier.
+    static func executablePath(forKey key: String) -> String? {
+        guard key.hasPrefix(standaloneKeyPrefix) else { return nil }
+        return String(key.dropFirst(standaloneKeyPrefix.count))
+    }
 }

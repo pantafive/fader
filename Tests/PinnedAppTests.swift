@@ -63,6 +63,38 @@ struct PinnedAppBundleTests {
     }
 }
 
+@Suite("PinnedApp from an executable")
+struct PinnedAppExecutableTests {
+    @Test("a picked link pins the real program, under the key its running process gets")
+    func resolvesLink() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PinnedAppTests-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let real = root.appendingPathComponent("Cellar/ding/1.0/bin/ding")
+        try FileManager.default.createDirectory(at: real.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: real)
+        let link = root.appendingPathComponent("bin/ding-link")
+        try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+
+        let app = try #require(PinnedApp(executableURL: link))
+        #expect(app == PinnedApp(bundleID: "exe:" + real.path, name: "ding"))
+        let running = ProcessIdentity.resolve(pid: 300, ownerPID: 100, executablePath: real.path,
+                                              ownerBundlePath: nil, processBundleID: nil)
+        #expect(running == .standalone(key: app.bundleID, name: "ding"))
+    }
+
+    @Test("an OS program can't be pinned: it never gets a row of its own")
+    func rejectsSystemProgram() {
+        #expect(PinnedApp(executableURL: URL(fileURLWithPath: "/usr/bin/afplay")) == nil)
+    }
+
+    @Test("a standalone key names its executable; a bundle identifier names none")
+    func executablePathForKey() {
+        #expect(ProcessIdentity.executablePath(forKey: "exe:/Users/me/bin/ding") == "/Users/me/bin/ding")
+        #expect(ProcessIdentity.executablePath(forKey: "com.example.ding") == nil)
+    }
+}
+
 @Suite("Mixer rows")
 struct MixerRowsTests {
     private func running(_ id: pid_t, _ bundleID: String, _ name: String, playing: Bool) -> AudioApp {
