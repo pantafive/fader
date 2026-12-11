@@ -58,9 +58,13 @@ struct NativeAppIcon: NSViewRepresentable {
 /// row around them (switch device, reorder, context menu), so they never
 /// claim a hit.
 final class PassthroughTextField: NSTextField {
-    override func hitTest(_: NSPoint) -> NSView? { nil }
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
 }
 
 final class PassthroughImageView: NSImageView {
-    override func hitTest(_: NSPoint) -> NSView? { nil }
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
 }
