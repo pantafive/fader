@@ -15,6 +15,10 @@ final class AudioDeviceMonitor {
     private(set) var defaultDeviceID = AudioDeviceID.unknown
 
     @ObservationIgnored private var listeners: [HALListener] = []
+    /// Sample-rate and stream-config listeners per Classic Bluetooth output,
+    /// so a stereo ↔ hands-free switch updates the badge while the device
+    /// list stays the same.
+    @ObservationIgnored private var streamListeners: [AudioDeviceID: [HALListener]] = [:]
     // Not observed: stamps change on every refresh, but the view only needs
     // them re-read when defaultDeviceID (observed) moves a device between
     // the main list and the rarely-used group.
@@ -69,6 +73,7 @@ final class AudioDeviceMonitor {
         refreshTask?.cancel()
         refreshTask = nil
         listeners.removeAll()
+        streamListeners.removeAll()
         devices = []
         defaultDeviceID = .unknown
         hasBaseline = false
@@ -86,6 +91,35 @@ final class AudioDeviceMonitor {
                 Task { @MainActor [weak self] in self?.scheduleRefresh() }
             },
         ]
+    }
+
+    /// Registers listeners for newly connected devices and drops those of
+    /// gone ones; devices that stay keep theirs across refreshes.
+    private func syncStreamListeners() {
+        let wanted = direction == .output ? Set(devices.filter(\.hasBluetoothProfile).map(\.id)) : []
+        streamListeners = streamListeners.filter { wanted.contains($0.key) }
+        for id in wanted where streamListeners[id] == nil {
+            let onChange: @Sendable () -> Void = { [weak self] in
+                Task { @MainActor in self?.updateStreamFormat(of: id) }
+            }
+            streamListeners[id] = [
+                id.listen(kAudioDevicePropertyNominalSampleRate, onChange: onChange),
+                id.listen(kAudioDevicePropertyStreamConfiguration, scope: kAudioDevicePropertyScopeOutput,
+                          onChange: onChange),
+            ]
+        }
+    }
+
+    /// Re-reads one device's stream format. Deliberately not a refresh: a
+    /// profile switch can briefly report 0 channels, and a refresh would
+    /// drop the headset and let auto-switch move the default output.
+    private func updateStreamFormat(of id: AudioDeviceID) {
+        var sampleRate: Float64 = 0
+        try? id.read(kAudioDevicePropertyNominalSampleRate, into: &sampleRate)
+        let channels = id.channelCount(scope: kAudioDevicePropertyScopeOutput)
+        if let updated = devices.updatingStreamFormat(of: id, sampleRateHz: sampleRate, outputChannels: channels) {
+            devices = updated
+        }
     }
 
     func setDefault(_ device: AudioDevice) {
@@ -189,6 +223,7 @@ final class AudioDeviceMonitor {
             else { return nil }
             return device
         })
+        syncStreamListeners()
 
         let reconnectUID = direction == .input ? inputReconnect.refresh(
             devices: Set(devices.map(\.uid)),
@@ -266,26 +301,5 @@ final class AudioDeviceMonitor {
         if let stamp = lastUsed[uid], now.timeIntervalSince(stamp) < 3600 { return }
         lastUsed[uid] = now
         usageStore.save(lastUsed, now: now)
-    }
-}
-
-extension AudioObjectID {
-    /// Total channels across all streams of the given scope.
-    func channelCount(scope: AudioObjectPropertyScope) -> Int {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyStreamConfiguration,
-            mScope: scope,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(self, &address, 0, nil, &size) == noErr, size > 0 else { return 0 }
-        let listPtr = UnsafeMutableRawPointer.allocate(
-            byteCount: Int(size),
-            alignment: MemoryLayout<AudioBufferList>.alignment
-        )
-        defer { listPtr.deallocate() }
-        guard AudioObjectGetPropertyData(self, &address, 0, nil, &size, listPtr) == noErr else { return 0 }
-        let buffers = UnsafeMutableAudioBufferListPointer(listPtr.assumingMemoryBound(to: AudioBufferList.self))
-        return buffers.reduce(0) { $0 + Int($1.mNumberChannels) }
     }
 }
