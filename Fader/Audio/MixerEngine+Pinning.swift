@@ -24,9 +24,15 @@ extension MixerEngine {
         savePinnedApps()
     }
 
+    /// Every change to volumes or pins lands here, so the monitor's set can't
+    /// drift from them.
+    func retainSilentApps() {
+        let keys = AudioApp.retainedKeys(pinned: pinnedApps, volumes: volumes)
+        if keys != processMonitor.retainedBundleIDs { processMonitor.retainedBundleIDs = keys }
+    }
+
     private func savePinnedApps() {
         pinnedStore.save(pinnedApps)
-        processMonitor.retainedBundleIDs = Set(pinnedApps.map(\.bundleID))
         processMonitor.refresh()
     }
 }
