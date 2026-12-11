@@ -13,6 +13,12 @@ enum ProcessIdentity {
     /// Key prefix for standalone programs. Never a valid bundle identifier.
     static let standaloneKeyPrefix = "exe:"
 
+    /// The executable a standalone key names; nil for a bundle identifier.
+    static func executablePath(forKey key: String) -> String? {
+        guard key.hasPrefix(standaloneKeyPrefix) else { return nil }
+        return String(key.dropFirst(standaloneKeyPrefix.count))
+    }
+
     enum Resolution: Equatable {
         /// Group under the responsible app (original behaviour).
         case responsibleApp
@@ -52,17 +58,6 @@ enum ProcessIdentity {
         if isOwnersHelper { return .responsibleApp }
         if let processBundleID { return .ownBundle(processBundleID) }
         let name = (path as NSString).lastPathComponent
-        return .standalone(key: standaloneKey(forExecutablePath: path), name: name)
-    }
-
-    /// The key of a standalone program, from its executable's real path.
-    static func standaloneKey(forExecutablePath path: String) -> String {
-        standaloneKeyPrefix + path
-    }
-
-    /// The executable a standalone key names; nil for a bundle identifier.
-    static func executablePath(forKey key: String) -> String? {
-        guard key.hasPrefix(standaloneKeyPrefix) else { return nil }
-        return String(key.dropFirst(standaloneKeyPrefix.count))
+        return .standalone(key: standaloneKeyPrefix + path, name: name)
     }
 }
