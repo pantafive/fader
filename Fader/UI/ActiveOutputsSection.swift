@@ -9,6 +9,14 @@ struct ActiveOutputsSection: View {
     /// True while a device-row drag hovers the zone.
     var isPairTarget: Bool
 
+    /// The drop hint overhangs the section to give the rows some air; the
+    /// drop zone grows by the same amount, so a drop lands wherever the hint is.
+    static let dropHintOutset: CGFloat = 6
+
+    static func dropZone(sectionFrame: CGRect) -> CGRect {
+        sectionFrame.insetBy(dx: -dropHintOutset, dy: -dropHintOutset)
+    }
+
     private struct Row: Identifiable {
         let device: AudioDevice
         let volume: any VolumeControlling
@@ -39,7 +47,7 @@ struct ActiveOutputsSection: View {
             }
         }
         .opacity(isPairTarget ? 0.15 : 1.0)
-        .overlay { if isPairTarget { dropHint.padding(-6) } }
+        .overlay { if isPairTarget { dropHint.padding(-Self.dropHintOutset) } }
     }
 
     private func activeRow(_ row: Row) -> some View {

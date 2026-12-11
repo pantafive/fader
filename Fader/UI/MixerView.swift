@@ -38,7 +38,7 @@ struct MixerView: View {
                     .onGeometryChange(for: CGRect.self) { proxy in
                         proxy.frame(in: .global)
                     } action: { frame in
-                        pairZoneFrame = frame
+                        pairZoneFrame = ActiveOutputsSection.dropZone(sectionFrame: frame)
                     }
                 if engine.isStarted, hasOutputListRows {
                     Divider()
