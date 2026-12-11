@@ -22,6 +22,17 @@ struct PinnedApp: Codable, Equatable {
             .first { !$0.isEmpty }
         self.init(bundleID: bundleID, name: name ?? url.deletingPathExtension().lastPathComponent)
     }
+
+    /// A program without a bundle, picked by its executable. Nil for an OS
+    /// program: it plays on the row of the app that started it, never its own.
+    init?(executableURL url: URL) {
+        // The kernel reports real paths, so a picked link
+        // (/opt/homebrew/bin/…) must resolve to match the running program.
+        let path = url.resolvingSymlinksInPath().path
+        guard !ProcessIdentity.isSystemPath(path) else { return nil }
+        self.init(bundleID: ProcessIdentity.standaloneKey(forExecutablePath: path),
+                  name: (path as NSString).lastPathComponent)
+    }
 }
 
 /// Persists pinned apps as a single JSON blob in UserDefaults, in the order

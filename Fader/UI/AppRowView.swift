@@ -92,6 +92,10 @@ struct AppRowView: View {
             Button("Reset to 100%") { engine.reset(app) }
             if isPinned {
                 Button("Remove from List") { engine.unpin(app) }
+            } else {
+                // The only way to pin a program without a bundle that is
+                // already running; the Add panel covers the rest.
+                Button("Keep in List") { engine.pin(PinnedApp(bundleID: app.bundleID, name: app.name)) }
             }
             if !engine.routeUIDs(for: app).isEmpty {
                 Button("Play on default output") { engine.clearRoute(for: app) }
