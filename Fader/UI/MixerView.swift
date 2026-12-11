@@ -241,17 +241,7 @@ struct MixerView: View {
             .padding(.vertical, 2)
             VStack(alignment: .leading, spacing: 6) {
                 sectionLabel("Apps")
-                #if RENDER_SHOTS
-                    // ImageRenderer doesn't lay out ScrollView content; the render
-                    // harness seeds few enough apps that a flat list needs no scroll.
-                    if RenderHarness.isActive {
-                        rows
-                    } else {
-                        ScrollView { rows }.frame(height: listHeight)
-                    }
-                #else
-                    ScrollView { rows }.frame(height: listHeight)
-                #endif
+                ScrollView { rows }.frame(height: listHeight)
                 AddAppButton()
             }
         }

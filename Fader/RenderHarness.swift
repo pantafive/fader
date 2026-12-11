@@ -5,7 +5,7 @@
 
     /// Off-screen screenshot renderer. Launched with `--render-shots`, the app
     /// seeds a HAL-free engine with demo data for each scene, renders the popover
-    /// through ImageRenderer in light and dark, writes PNGs into the sandbox
+    /// in an off-screen window in light and dark, writes PNGs into the sandbox
     /// container's tmp, and exits — no menu bar, no Core Audio, no manual capture.
     /// The five scenes mirror the product's headline states: idle, drag-to-pair,
     /// paired multi-output, per-app routing, and the microphone tab.
@@ -42,7 +42,7 @@
         }
 
         /// Id of a disconnected Bluetooth row to paint in its hover state
-        /// (highlight + "Connect"), since ImageRenderer never fires onHover.
+        /// (highlight + "Connect"), since an off-screen render never fires onHover.
         static var forcedHoverBluetoothID: String?
 
         private static let scenes: [Scene] = [
@@ -101,48 +101,7 @@
                 // Outermost so the dark scheme reaches the background and chrome too.
                 .environment(\.colorScheme, scheme)
 
-            let hosting = NSHostingView(rootView: view)
-            hosting.appearance = NSAppearance(named: appearance)
-            let fittingSize = hosting.fittingSize
-            let bounds = NSRect(origin: .zero, size: fittingSize)
-            hosting.frame = bounds
-
-            let window = NSWindow(
-                contentRect: bounds,
-                styleMask: [.borderless],
-                backing: .buffered,
-                defer: false
-            )
-            window.appearance = NSAppearance(named: appearance)
-            window.isOpaque = false
-            window.backgroundColor = .clear
-            window.contentView = hosting
-            hosting.layoutSubtreeIfNeeded()
-
-            let scale: CGFloat = 2
-            let pixelWidth = max(Int((bounds.width * scale).rounded()), 1)
-            let pixelHeight = max(Int((bounds.height * scale).rounded()), 1)
-            let image: NSImage?
-            if let rep = NSBitmapImageRep(
-                bitmapDataPlanes: nil,
-                pixelsWide: pixelWidth,
-                pixelsHigh: pixelHeight,
-                bitsPerSample: 8,
-                samplesPerPixel: 4,
-                hasAlpha: true,
-                isPlanar: false,
-                colorSpaceName: .deviceRGB,
-                bytesPerRow: 0,
-                bitsPerPixel: 0
-            ) {
-                rep.size = bounds.size
-                hosting.cacheDisplay(in: bounds, to: rep)
-                let rendered = NSImage(size: bounds.size)
-                rendered.addRepresentation(rep)
-                image = rendered
-            } else {
-                image = nil
-            }
+            let image = snapshot(view, appearance: appearance)
             write(image, to: url)
             note("wrote \(url.lastPathComponent) — \(image.map { "\($0.size)" } ?? "nil")")
         }
@@ -330,22 +289,19 @@
         /// offsets are tuned to the seeded idle layout (320-wide popover, Output
         /// card near the top); re-check them if that scene's contents change.
         private static var dragPreview: some View {
-            HStack(spacing: 8) {
-                Image(systemName: "airpods.gen3")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 18)
+            HStack(spacing: 10) {
+                DeviceIconBadge(systemName: "airpods.gen3", style: .inactive)
                 Text("AirPods 4")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
-            .frame(width: 244, height: 28)
-            .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+            .padding(.horizontal, 6)
+            .frame(width: 244, height: DeviceRowView.rowHeight)
+            .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
             .shadow(color: .black.opacity(0.35), radius: 9, y: 3)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .offset(x: 44, y: 112)
+            .offset(x: 44, y: 100)
             .allowsHitTesting(false)
         }
 
@@ -365,5 +321,43 @@
             else { return }
             try? png.write(to: url)
         }
+    }
+
+    /// Reports a 4x backing store whatever the screen, so SwiftUI rasterizes
+    /// its layers at the bitmap's scale instead of upsampling a 2x render.
+    private final class RenderWindow: NSWindow {
+        override var backingScaleFactor: CGFloat { 4 }
+    }
+
+    /// Hosts the view in an off-screen window so AppKit-backed controls
+    /// (Slider, NSTextField labels) draw — ImageRenderer leaves them blank —
+    /// and caches it into a 4x bitmap: the README compositor overlaps these
+    /// and downscales the final hero with LANCZOS for the smoothest edges.
+    @MainActor
+    private func snapshot(_ view: some View, appearance: NSAppearance.Name) -> NSImage? {
+        let hosting = NSHostingView(rootView: view)
+        hosting.appearance = NSAppearance(named: appearance)
+        let bounds = NSRect(origin: .zero, size: hosting.fittingSize)
+        hosting.frame = bounds
+        let window = RenderWindow(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: appearance)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+
+        let scale = window.backingScaleFactor
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: max(Int((bounds.width * scale).rounded()), 1),
+            pixelsHigh: max(Int((bounds.height * scale).rounded()), 1),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ) else { return nil }
+        rep.size = bounds.size
+        hosting.cacheDisplay(in: bounds, to: rep)
+        let image = NSImage(size: bounds.size)
+        image.addRepresentation(rep)
+        return image
     }
 #endif
