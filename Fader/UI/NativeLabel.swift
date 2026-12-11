@@ -10,12 +10,16 @@ struct NativeLabel: NSViewRepresentable {
     var color: NSColor = .labelColor
 
     func makeNSView(context _: Context) -> NSTextField {
-        let field = NSTextField(labelWithString: text)
+        let field = PassthroughTextField(labelWithString: text)
         field.font = font
         field.textColor = color
         field.lineBreakMode = .byTruncatingTail
         field.maximumNumberOfLines = 1
         field.allowsDefaultTighteningForTruncation = true
+        // Hugs its text like a SwiftUI Text, so a trailing label stays at the
+        // trailing edge and a badge right after a name sits next to it; low
+        // compression resistance still lets a long name truncate.
+        field.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.setContentHuggingPriority(.required, for: .vertical)
         return field
@@ -33,10 +37,9 @@ struct NativeLabel: NSViewRepresentable {
 /// linearly downscaling the 512pt bitmap.
 struct NativeAppIcon: NSViewRepresentable {
     let image: NSImage
-    var size: CGFloat = 20
 
     func makeNSView(context _: Context) -> NSImageView {
-        let view = NSImageView()
+        let view = PassthroughImageView()
         view.imageScaling = .scaleProportionallyUpOrDown
         view.imageAlignment = .alignCenter
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -49,4 +52,15 @@ struct NativeAppIcon: NSViewRepresentable {
             view.image = image
         }
     }
+}
+
+/// Display-only AppKit views: a click or drag on them belongs to the SwiftUI
+/// row around them (switch device, reorder, context menu), so they never
+/// claim a hit.
+final class PassthroughTextField: NSTextField {
+    override func hitTest(_: NSPoint) -> NSView? { nil }
+}
+
+final class PassthroughImageView: NSImageView {
+    override func hitTest(_: NSPoint) -> NSView? { nil }
 }
