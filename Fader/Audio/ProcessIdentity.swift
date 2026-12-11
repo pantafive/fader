@@ -52,6 +52,32 @@ enum ProcessIdentity {
         if isOwnersHelper { return .responsibleApp }
         if let processBundleID { return .ownBundle(processBundleID) }
         let name = (path as NSString).lastPathComponent
-        return .standalone(key: standaloneKeyPrefix + path, name: name)
+        return .standalone(key: standaloneKey(forExecutablePath: path), name: name)
+    }
+
+    /// The saved-volume key of a standalone program. The kernel reports the
+    /// real path, and Homebrew runs a formula from its versioned keg
+    /// (`<prefix>/Cellar/<formula>/<version>/…`), so that path changes on
+    /// every upgrade. The key uses the formula's `<prefix>/opt/<formula>`
+    /// link instead, which always points to the current keg.
+    static func standaloneKey(forExecutablePath path: String) -> String {
+        for prefix in homebrewPrefixes where path.hasPrefix(prefix + "/Cellar/") {
+            // <formula>/<version>/<file…>: drop the version.
+            let keg = path.dropFirst(prefix.count + "/Cellar/".count).split(separator: "/", maxSplits: 2)
+            guard keg.count == 3 else { break }
+            return standaloneKeyPrefix + prefix + "/opt/" + keg[0] + "/" + keg[2]
+        }
+        return standaloneKeyPrefix + path
+    }
+
+    /// Default Homebrew prefixes: Apple silicon, then Intel.
+    static let homebrewPrefixes = ["/opt/homebrew", "/usr/local"]
+
+    /// A saved key in the current form: rewrites a standalone key saved with
+    /// a versioned Homebrew path. Pure string transform — the old keg is
+    /// usually gone by the time it runs.
+    static func migratedKey(_ key: String) -> String {
+        guard key.hasPrefix(standaloneKeyPrefix) else { return key }
+        return standaloneKey(forExecutablePath: String(key.dropFirst(standaloneKeyPrefix.count)))
     }
 }
