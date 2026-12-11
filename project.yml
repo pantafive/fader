@@ -115,6 +115,8 @@ targets:
       # Property wrappers and AudioDirection; nothing in the tests touches
       # a live HAL.
       - Fader/Audio/HALProperty.swift
+      # AppKit-backed labels; no engine, the tests host them in SwiftUI.
+      - Fader/UI/NativeLabel.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: true

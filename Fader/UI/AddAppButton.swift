@@ -8,13 +8,17 @@ struct AddAppButton: View {
 
     var body: some View {
         Button(action: chooseApps) {
-            Label("Add App…", systemImage: "plus")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .contentShape(Rectangle())
+            // Plus centered in the app-icon column, title in line with names.
+            HStack(spacing: 6) {
+                Image(systemName: "plus")
+                    .frame(width: AppRowView.nameLineHeight)
+                Text("Add App…")
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 8)
         .help("Keep an app in this list before it plays")
     }
 
