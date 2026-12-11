@@ -57,7 +57,7 @@ struct ActiveOutputsSection: View {
                 Text(row.device.name)
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
-                if let profile = row.device.bluetoothProfile {
+                if let profile = engine.deviceMonitor.devices.bluetoothProfile(uid: row.device.uid) {
                     BluetoothProfileBadge(profile: profile)
                 }
                 Spacer()

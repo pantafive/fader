@@ -19,7 +19,7 @@ extension AudioDevice {
     }
 }
 
-/// Compact pill showing the live Bluetooth audio profile (e.g. "A2DP 44.1k",
+/// Compact pill showing the live Bluetooth audio profile (e.g. "44.1k" stereo,
 /// or an amber warning "mSBC 16k" when macOS drops into hands-free mono mode).
 struct BluetoothProfileBadge: View {
     let profile: BluetoothAudioProfile

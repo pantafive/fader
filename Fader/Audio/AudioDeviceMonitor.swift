@@ -15,10 +15,10 @@ final class AudioDeviceMonitor {
     private(set) var defaultDeviceID = AudioDeviceID.unknown
 
     @ObservationIgnored private var listeners: [HALListener] = []
-    /// Per-device sample-rate / stream-config listeners for connected Bluetooth
-    /// outputs so A2DP ↔ HFP/SCO transitions update the badge immediately even
-    /// when the device list itself doesn't change.
-    @ObservationIgnored private var streamListeners: [HALListener] = []
+    /// Sample-rate and stream-config listeners per Classic Bluetooth output,
+    /// so a stereo ↔ hands-free switch updates the badge while the device
+    /// list stays the same.
+    @ObservationIgnored private var streamListeners: [AudioDeviceID: [HALListener]] = [:]
     // Not observed: stamps change on every refresh, but the view only needs
     // them re-read when defaultDeviceID (observed) moves a device between
     // the main list and the rarely-used group.
@@ -93,23 +93,32 @@ final class AudioDeviceMonitor {
         ]
     }
 
+    /// Registers listeners for newly connected devices and drops those of
+    /// gone ones; devices that stay keep theirs across refreshes.
     private func syncStreamListeners() {
-        guard direction == .output else {
-            streamListeners.removeAll()
-            return
-        }
-        streamListeners = devices.filter(\.isBluetooth).flatMap { device in
-            [
-                device.id.listen(kAudioDevicePropertyNominalSampleRate) { [weak self] in
-                    Task { @MainActor in self?.scheduleRefresh() }
-                },
-                device.id.listen(
-                    kAudioDevicePropertyStreamConfiguration,
-                    scope: kAudioDevicePropertyScopeOutput
-                ) { [weak self] in
-                    Task { @MainActor in self?.scheduleRefresh() }
-                },
+        let wanted = direction == .output ? Set(devices.filter(\.hasBluetoothProfile).map(\.id)) : []
+        streamListeners = streamListeners.filter { wanted.contains($0.key) }
+        for id in wanted where streamListeners[id] == nil {
+            let onChange: @Sendable () -> Void = { [weak self] in
+                Task { @MainActor in self?.updateStreamFormat(of: id) }
+            }
+            streamListeners[id] = [
+                id.listen(kAudioDevicePropertyNominalSampleRate, onChange: onChange),
+                id.listen(kAudioDevicePropertyStreamConfiguration, scope: kAudioDevicePropertyScopeOutput,
+                          onChange: onChange),
             ]
+        }
+    }
+
+    /// Re-reads one device's stream format. Deliberately not a refresh: a
+    /// profile switch can briefly report 0 channels, and a refresh would
+    /// drop the headset and let auto-switch move the default output.
+    private func updateStreamFormat(of id: AudioDeviceID) {
+        var sampleRate: Float64 = 0
+        try? id.read(kAudioDevicePropertyNominalSampleRate, into: &sampleRate)
+        let channels = id.channelCount(scope: kAudioDevicePropertyScopeOutput)
+        if let updated = devices.updatingStreamFormat(of: id, sampleRateHz: sampleRate, outputChannels: channels) {
+            devices = updated
         }
     }
 
