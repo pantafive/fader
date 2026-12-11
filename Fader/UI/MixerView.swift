@@ -228,7 +228,7 @@ struct MixerView: View {
                     ? AppRowView.rowHeight
                     : AppRowView.routedHeaderHeight + CGFloat(pins) * AppRowView.routeDeviceHeight)
             }
-            let rows = VStack(spacing: 8) {
+            let rows = VStack(spacing: AppRowView.listSpacing) {
                 // Keyed by bundle: a pinned row keeps its identity when the app
                 // launches and its placeholder id becomes a pid.
                 ForEach(apps, id: \.bundleID) { app in

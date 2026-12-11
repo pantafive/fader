@@ -12,13 +12,25 @@ struct AppRouteZonePreferenceKey: PreferenceKey {
 
 /// One mixer row: app icon, name, volume percentage, and a ControlSlider.
 struct AppRowView: View {
-    /// Vertical rhythm of a plain (unrouted) row — name line plus its slider;
-    /// MixerView's scroll-frame height relies on it, like DeviceRowView's.
-    static let rowHeight: CGFloat = 50
+    /// Spacing between rows in MixerView's app list.
+    static let listSpacing: CGFloat = 8
+    /// The name line (icon height) and each route's device-name line are
+    /// pinned to these, like the slider to `ControlSlider.height`, so the
+    /// row heights below hold by construction.
+    static let nameLineHeight: CGFloat = 20
+    static let routeNameHeight: CGFloat = 15
+    private static let nameToSlider: CGFloat = 5
+    private static let cardPadding: CGFloat = 8
+    private static let routeSpacing: CGFloat = 8
+    private static let routeNameToSlider: CGFloat = 4
+
+    /// Height of a plain (unrouted) row plus its list spacing — name line and
+    /// slider; MixerView sizes the app list's scroll frame from these.
+    static let rowHeight = nameLineHeight + nameToSlider + ControlSlider.height + listSpacing
     /// A routed row instead sizes to its name line plus the device card: this
     /// header part, then one `routeDeviceHeight` per pinned device.
-    static let routedHeaderHeight: CGFloat = 42
-    static let routeDeviceHeight: CGFloat = 46
+    static let routedHeaderHeight = nameLineHeight + nameToSlider + 2 * cardPadding + listSpacing - routeSpacing
+    static let routeDeviceHeight = routeNameHeight + routeNameToSlider + ControlSlider.height + routeSpacing
 
     @Environment(MixerEngine.self) private var engine
     let app: AudioApp
@@ -34,9 +46,9 @@ struct AppRowView: View {
         // outputs are exactly what the user wants to see.
         let pausedDim: Double = app.isPlaying ? 1.0 : 0.5
 
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: Self.nameToSlider) {
             HStack(spacing: 6) {
-                NativeAppIcon(image: app.icon, size: 20)
+                NativeAppIcon(image: app.icon)
                     .frame(width: 20, height: 20)
                 NativeLabel(text: app.name)
                 if isPinned {
@@ -55,6 +67,7 @@ struct AppRowView: View {
                         .contentTransition(.numericText())
                 }
             }
+            .frame(height: Self.nameLineHeight)
             .opacity(pausedDim)
 
             if routeUIDs.isEmpty {
@@ -72,7 +85,6 @@ struct AppRowView: View {
                 routeCard(routeUIDs)
             }
         }
-        .padding(.horizontal, 0)
         .background(
             isRouteTarget ? AnyShapeStyle(Color.accentColor.opacity(0.15)) : AnyShapeStyle(.clear),
             in: RoundedRectangle(cornerRadius: 8)
@@ -100,12 +112,12 @@ struct AppRowView: View {
     /// The pinned devices, each its own row with its own volume slider,
     /// grouped in an accent card that ties them to this app.
     private func routeCard(_ uids: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Self.routeSpacing) {
             ForEach(uids, id: \.self) { uid in
                 routeDeviceRow(uid)
             }
         }
-        .padding(8)
+        .padding(Self.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
     }
@@ -114,7 +126,7 @@ struct AppRowView: View {
     /// slider. An absent device reads "Unavailable" and shows no slider — the
     /// pin is kept and re-applies once it returns.
     private func routeDeviceRow(_ uid: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Self.routeNameToSlider) {
             HStack(spacing: 4) {
                 Image(systemName: "arrow.turn.down.right")
                     .font(.system(size: 10, weight: .semibold))
@@ -132,6 +144,7 @@ struct AppRowView: View {
                 .buttonStyle(.plain)
                 .help("Stop playing to this device")
             }
+            .frame(height: Self.routeNameHeight)
             .foregroundStyle(Color.accentColor)
 
             if let volume = engine.routeVolume(forUID: uid) {
@@ -168,7 +181,7 @@ struct RecordingAppRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            NativeAppIcon(image: app.icon, size: 20)
+            NativeAppIcon(image: app.icon)
                 .frame(width: 20, height: 20)
             NativeLabel(text: app.name)
             Spacer()

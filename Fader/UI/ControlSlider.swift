@@ -5,6 +5,9 @@ import SwiftUI
 /// Keeps hover scroll-wheel adjustment so trackpad/mouse scrolling adjusts
 /// volume directly without scrolling the surrounding list.
 struct ControlSlider: View {
+    /// The regular-size system slider's height; AppRowView's row math uses it.
+    static let height: CGFloat = 20
+
     @Binding var value: Float
     var icon: String
     var iconDimmed: Bool = false
@@ -34,6 +37,7 @@ struct ControlSlider: View {
                 in: 0 ... 1
             )
         }
+        .frame(height: Self.height)
         .onHover { hovering in
             if hovering, scrollMonitor == nil {
                 scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
