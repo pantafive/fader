@@ -154,59 +154,25 @@ final class AudioProcessMonitor {
 
     // MARK: - Process identity
 
-    struct Identity {
-        let id: pid_t
-        /// Volume/tap key: the bundle identifier for apps, `exe:<path>` for
-        /// standalone programs (see `ProcessIdentity`).
-        let key: String
-        let name: String
-        let isRegular: Bool
-    }
-
-    static func identity(for pid: pid_t) -> Identity? {
-        let ownBundleID = Bundle.main.bundleIdentifier
-        let ownerPID = responsiblePID(for: pid)
-        let owner = NSRunningApplication(processIdentifier: ownerPID)
-        let process = NSRunningApplication(processIdentifier: pid)
-
-        switch ProcessIdentity.resolve(
+    static func identity(for pid: pid_t) -> ProcessIdentity.Identity? {
+        ProcessIdentity.identity(
             pid: pid,
-            ownerPID: ownerPID,
-            executablePath: executablePath(for: pid),
-            ownerBundlePath: owner?.bundleURL?.standardizedFileURL.path,
-            processBundleID: process?.bundleIdentifier
-        ) {
-        case let .ownBundle(bundleID):
-            guard bundleID != ownBundleID else { return nil }
-            return Identity(
-                id: pid, key: bundleID,
-                name: process?.localizedName ?? bundleID,
-                isRegular: process?.activationPolicy == .regular
-            )
-        case let .standalone(key, name):
-            return Identity(
-                id: pid, key: key,
-                name: process?.localizedName ?? name,
-                isRegular: process?.activationPolicy == .regular
-            )
-        case .responsibleApp:
-            guard let running = owner ?? process,
-                  let bundleID = running.bundleIdentifier,
-                  bundleID != ownBundleID
-            else { return nil }
-            return Identity(
-                id: running.processIdentifier, key: bundleID,
-                name: running.localizedName ?? bundleID,
-                isRegular: running.activationPolicy == .regular
-            )
-        }
+            executablePath: ProcessIdentity.executablePath(for: pid),
+            process: runningProcess(pid),
+            owner: runningProcess(responsiblePID(for: pid)),
+            ownBundleID: Bundle.main.bundleIdentifier
+        )
     }
 
-    static func executablePath(for pid: pid_t) -> String? {
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
-        guard length > 0 else { return nil }
-        return URL(fileURLWithPath: String(cString: buffer)).standardizedFileURL.path
+    private static func runningProcess(_ pid: pid_t) -> ProcessIdentity.RunningProcess? {
+        guard let app = NSRunningApplication(processIdentifier: pid) else { return nil }
+        return ProcessIdentity.RunningProcess(
+            pid: app.processIdentifier,
+            bundleID: app.bundleIdentifier,
+            bundlePath: app.bundleURL?.path,
+            name: app.localizedName,
+            isRegular: app.activationPolicy == .regular
+        )
     }
 
     // MARK: - Responsible process lookup
