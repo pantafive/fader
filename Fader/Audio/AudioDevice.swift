@@ -17,9 +17,58 @@ struct AudioDevice: Identifiable, Hashable {
     /// lifetime.
     let outputDataSource: UInt32
     let inputDataSource: UInt32
+    /// Nominal sample rate (Hz) and output channel count reported by the HAL;
+    /// used to tell Bluetooth stereo from HFP/SCO telephony mode. Read only
+    /// for Classic Bluetooth, 0 otherwise; kept live by
+    /// `updatingStreamFormat` while the device stays connected.
+    let nominalSampleRate: Double
+    let outputChannelCount: Int
+
+    init(
+        id: AudioDeviceID,
+        uid: String,
+        name: String,
+        transport: UInt32,
+        outputDataSource: UInt32,
+        inputDataSource: UInt32,
+        nominalSampleRate: Double = 0,
+        outputChannelCount: Int = 0
+    ) {
+        self.id = id
+        self.uid = uid
+        self.name = name
+        self.transport = transport
+        self.outputDataSource = outputDataSource
+        self.inputDataSource = inputDataSource
+        self.nominalSampleRate = nominalSampleRate
+        self.outputChannelCount = outputChannelCount
+    }
 
     var isBluetooth: Bool {
         transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE
+    }
+
+    /// Classic Bluetooth only: LE Audio has no A2DP/HFP split, so its
+    /// stream format says nothing about a call-mode drop.
+    var hasBluetoothProfile: Bool {
+        transport == kAudioDeviceTransportTypeBluetooth
+    }
+
+    var bluetoothProfile: BluetoothAudioProfile? {
+        guard hasBluetoothProfile else { return nil }
+        return BluetoothAudioProfile.infer(sampleRateHz: nominalSampleRate, outputChannels: outputChannelCount)
+    }
+
+    /// The device with a freshly read stream format, or nil when nothing
+    /// should change. A read of 0 Hz or 0 channels is the HAL mid-switch
+    /// between profiles: keep the last good format instead of blanking it.
+    func updatingStreamFormat(sampleRateHz: Double, outputChannels: Int) -> AudioDevice? {
+        guard sampleRateHz > 0, outputChannels > 0,
+              sampleRateHz != nominalSampleRate || outputChannels != outputChannelCount
+        else { return nil }
+        return AudioDevice(id: id, uid: uid, name: name, transport: transport,
+                           outputDataSource: outputDataSource, inputDataSource: inputDataSource,
+                           nominalSampleRate: sampleRateHz, outputChannelCount: outputChannels)
     }
 
     /// One of Fader's own aggregates — a per-app tap wrapper or the
@@ -48,7 +97,36 @@ extension AudioDevice {
         try? id.read(kAudioDevicePropertyDataSource, scope: kAudioDevicePropertyScopeOutput, into: &outputDataSource)
         var inputDataSource: UInt32 = 0
         try? id.read(kAudioDevicePropertyDataSource, scope: kAudioDevicePropertyScopeInput, into: &inputDataSource)
+        var nominalSampleRate: Float64 = 0
+        var outputChannelCount = 0
+        if transport == kAudioDeviceTransportTypeBluetooth {
+            try? id.read(kAudioDevicePropertyNominalSampleRate, into: &nominalSampleRate)
+            outputChannelCount = id.channelCount(scope: kAudioDevicePropertyScopeOutput)
+        }
         self.init(id: id, uid: uid, name: name, transport: transport,
-                  outputDataSource: outputDataSource, inputDataSource: inputDataSource)
+                  outputDataSource: outputDataSource, inputDataSource: inputDataSource,
+                  nominalSampleRate: nominalSampleRate, outputChannelCount: outputChannelCount)
+    }
+}
+
+extension [AudioDevice] {
+    /// The list with one device's stream format replaced in place, or nil
+    /// when the device is gone, the read is transient or nothing changed.
+    /// Never adds or drops a device: discovery and auto-switch stay with
+    /// the device-list refresh.
+    func updatingStreamFormat(of id: AudioDeviceID, sampleRateHz: Double, outputChannels: Int) -> [AudioDevice]? {
+        guard let index = firstIndex(where: { $0.id == id }),
+              let updated = self[index].updatingStreamFormat(sampleRateHz: sampleRateHz,
+                                                             outputChannels: outputChannels)
+        else { return nil }
+        var list = self
+        list[index] = updated
+        return list
+    }
+
+    /// The live profile of the device with this UID. Multi-output members
+    /// keep the snapshot taken at pairing, so their badge reads from here.
+    func bluetoothProfile(uid: String) -> BluetoothAudioProfile? {
+        first(where: { $0.uid == uid })?.bluetoothProfile
     }
 }

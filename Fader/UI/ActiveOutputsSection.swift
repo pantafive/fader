@@ -61,6 +61,9 @@ struct ActiveOutputsSection: View {
                     style: .active
                 )
                 NativeLabel(text: row.device.name)
+                if let profile = engine.deviceMonitor.devices.bluetoothProfile(uid: row.device.uid) {
+                    BluetoothProfileBadge(profile: profile)
+                }
                 Spacer()
                 if row.removable {
                     Button {
