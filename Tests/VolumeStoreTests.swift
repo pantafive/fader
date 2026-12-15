@@ -33,6 +33,41 @@ struct VolumeStoreTests {
         #expect(loaded["com.example.quiet"] == AppVolume(volume: 0.5, isMuted: false))
     }
 
+    @Test("keg-path keys migrate on load and are written back")
+    func migratesKegKeys() throws {
+        let suite = "VolumeStoreTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        let store = VolumeStore(defaults: defaults)
+        store.save([
+            "exe:/opt/homebrew/Cellar/ffmpeg/9.1/bin/ffplay": AppVolume(isMuted: true,
+                                                                        outputDeviceUIDs: ["Speakers"]),
+            "com.example.quiet": AppVolume(volume: 0.5),
+        ])
+        let expected = [
+            "exe:/opt/homebrew/opt/ffmpeg/bin/ffplay": AppVolume(isMuted: true, outputDeviceUIDs: ["Speakers"]),
+            "com.example.quiet": AppVolume(volume: 0.5),
+        ]
+        #expect(store.load() == expected)
+        #expect(defaults.loadJSON([String: AppVolume].self, forKey: "appVolumes") == expected)
+    }
+
+    @Test("colliding keys keep the current-form entry, else the newest version")
+    func migrationCollisions() {
+        let newest = VolumeStore.migrated([
+            "exe:/opt/homebrew/Cellar/ffmpeg/9.1/bin/ffplay": AppVolume(volume: 0.1),
+            "exe:/opt/homebrew/Cellar/ffmpeg/10.0/bin/ffplay": AppVolume(volume: 0.2),
+            "exe:/opt/homebrew/Cellar/ffmpeg/8.0/bin/ffplay": AppVolume(volume: 0.3),
+        ])
+        #expect(newest == ["exe:/opt/homebrew/opt/ffmpeg/bin/ffplay": AppVolume(volume: 0.2)])
+
+        let current = VolumeStore.migrated([
+            "exe:/opt/homebrew/Cellar/ffmpeg/10.0/bin/ffplay": AppVolume(volume: 0.2),
+            "exe:/opt/homebrew/opt/ffmpeg/bin/ffplay": AppVolume(volume: 0.4),
+        ])
+        #expect(current == ["exe:/opt/homebrew/opt/ffmpeg/bin/ffplay": AppVolume(volume: 0.4)])
+    }
+
     @Test("empty defaults loads empty dictionary")
     func emptyLoad() {
         let store = makeStore()
