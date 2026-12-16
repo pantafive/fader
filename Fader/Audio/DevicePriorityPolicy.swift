@@ -7,6 +7,21 @@ import Foundation
 struct DeviceRanking {
     var order: [String] = []
     var armed: Set<String> = []
+
+    /// Moves a device's rank and consent to its new UID; a stale entry
+    /// under the new UID (left by an earlier flip) gives way. Returns
+    /// whether anything changed.
+    mutating func rename(_ old: String, to new: String) -> Bool {
+        guard old != new, order.contains(old) || armed.contains(old) else { return false }
+        if order.contains(old) {
+            order.removeAll { $0 == new }
+            order = order.map { $0 == old ? new : $0 }
+        }
+        if armed.remove(old) != nil {
+            armed.insert(new)
+        }
+        return true
+    }
 }
 
 /// Pure decisions around the user's device-priority list — display order and

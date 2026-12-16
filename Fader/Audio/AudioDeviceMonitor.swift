@@ -32,6 +32,7 @@ final class AudioDeviceMonitor {
     @ObservationIgnored private var hasBaseline = false
     @ObservationIgnored private var lastDefaultUID: String?
     @ObservationIgnored private var inputReconnect = InputReconnectPolicy()
+    @ObservationIgnored private var deviceReturn = DeviceReturnPolicy()
     /// HAL emits device/default changes in bursts (one per aggregate member and
     /// property). Collapse one main-queue burst into one enumeration instead of
     /// queueing a full synchronous refresh for every callback.
@@ -78,6 +79,7 @@ final class AudioDeviceMonitor {
         defaultDeviceID = .unknown
         hasBaseline = false
         inputReconnect = InputReconnectPolicy()
+        deviceReturn = DeviceReturnPolicy()
         installListeners()
         refresh()
     }
@@ -124,6 +126,7 @@ final class AudioDeviceMonitor {
 
     func setDefault(_ device: AudioDevice) {
         inputReconnect.cancel()
+        deviceReturn.cancelRestore()
         switchDefault(device)
     }
 
@@ -135,6 +138,7 @@ final class AudioDeviceMonitor {
             defaultDeviceID = device.id
             lastDefaultUID = device.uid
             inputReconnect.didSwitch(to: device.uid)
+            deviceReturn.didSwitch(to: device.uid)
         } catch {
             Self.logger.error("Failed to set default device to \(device.name): \(error.localizedDescription)")
             return
@@ -215,7 +219,8 @@ final class AudioDeviceMonitor {
             return
         }
 
-        let previousUIDs = Set(devices.map(\.uid))
+        let previousDevices = devices
+        let previousUIDs = Set(previousDevices.map(\.uid))
         devices = sorted(ids.compactMap { id in
             guard id.channelCount(scope: direction.scope) > 0,
                   let device = AudioDevice(id: id),
@@ -224,6 +229,7 @@ final class AudioDeviceMonitor {
             return device
         })
         syncStreamListeners()
+        let returned = carryOverReturnedDevices(previous: previousDevices, defaultUID: defaultUID)
 
         let reconnectUID = direction == .input ? inputReconnect.refresh(
             devices: Set(devices.map(\.uid)),
@@ -231,6 +237,11 @@ final class AudioDeviceMonitor {
         ) : nil
         if let reconnectUID, let device = devices.first(where: { $0.uid == reconnectUID }) {
             Self.logger.info("Microphone reconnected; restoring default input")
+            switchDefault(device)
+        } else if let restoreUID = returned.restoreUID, hasBaseline,
+                  defaultUID != MultiOutputController.aggregateUID,
+                  let device = devices.first(where: { $0.uid == restoreUID }) {
+            Self.logger.notice("Device returned under a new UID; restoring it as the default")
             switchDefault(device)
         } else {
             autoSwitch(previousUIDs: previousUIDs, defaultUID: defaultUID)
@@ -262,6 +273,30 @@ final class AudioDeviceMonitor {
     }
 
     // MARK: - Priority
+
+    /// Feeds the refresh to DeviceReturnPolicy and moves the rank of a device
+    /// that came back under a new UID onto that UID.
+    private func carryOverReturnedDevices(previous: [AudioDevice], defaultUID: String?) -> DeviceReturnPolicy.Outcome {
+        let outcome = deviceReturn.refresh(
+            previous: .init(devices: previous, defaultUID: lastDefaultUID),
+            current: .init(devices: devices, defaultUID: defaultUID),
+            trackedUIDs: Set(ranking.order).union(ranking.armed), now: Date()
+        )
+        for _ in outcome.ambiguousUIDs {
+            Self.logger.notice("A vanished device matches more than one device; leaving it alone")
+        }
+        var renamed = false
+        for rename in outcome.renames where ranking.rename(rename.from, to: rename.to) {
+            renamed = true
+        }
+        if renamed {
+            Self.logger.notice("Device returned under a new UID; moved its priority over")
+            priorityStore.save(ranking.order)
+            priorityStore.saveArmed(ranking.armed)
+            devices = sorted(devices)
+        }
+        return outcome
+    }
 
     private func sorted(_ list: [AudioDevice]) -> [AudioDevice] {
         DevicePriorityPolicy.ordered(list, priority: ranking.order)

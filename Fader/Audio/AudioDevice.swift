@@ -23,6 +23,8 @@ struct AudioDevice: Identifiable, Hashable {
     /// `updatingStreamFormat` while the device stays connected.
     let nominalSampleRate: Double
     let outputChannelCount: Int
+    /// Matches the device across a UID change; nil unless USB with a model UID.
+    let identity: DeviceIdentity?
 
     init(
         id: AudioDeviceID,
@@ -32,7 +34,8 @@ struct AudioDevice: Identifiable, Hashable {
         outputDataSource: UInt32,
         inputDataSource: UInt32,
         nominalSampleRate: Double = 0,
-        outputChannelCount: Int = 0
+        outputChannelCount: Int = 0,
+        identity: DeviceIdentity? = nil
     ) {
         self.id = id
         self.uid = uid
@@ -42,6 +45,7 @@ struct AudioDevice: Identifiable, Hashable {
         self.inputDataSource = inputDataSource
         self.nominalSampleRate = nominalSampleRate
         self.outputChannelCount = outputChannelCount
+        self.identity = identity
     }
 
     var isBluetooth: Bool {
@@ -68,7 +72,8 @@ struct AudioDevice: Identifiable, Hashable {
         else { return nil }
         return AudioDevice(id: id, uid: uid, name: name, transport: transport,
                            outputDataSource: outputDataSource, inputDataSource: inputDataSource,
-                           nominalSampleRate: sampleRateHz, outputChannelCount: outputChannels)
+                           nominalSampleRate: sampleRateHz, outputChannelCount: outputChannels,
+                           identity: identity)
     }
 
     /// One of Fader's own aggregates — a per-app tap wrapper or the
@@ -103,9 +108,16 @@ extension AudioDevice {
             try? id.read(kAudioDevicePropertyNominalSampleRate, into: &nominalSampleRate)
             outputChannelCount = id.channelCount(scope: kAudioDevicePropertyScopeOutput)
         }
+        let identity = DeviceIdentity(
+            transport: transport,
+            modelUID: try? id.readString(kAudioDevicePropertyModelUID),
+            name: name,
+            manufacturer: try? id.readString(kAudioObjectPropertyManufacturer)
+        )
         self.init(id: id, uid: uid, name: name, transport: transport,
                   outputDataSource: outputDataSource, inputDataSource: inputDataSource,
-                  nominalSampleRate: nominalSampleRate, outputChannelCount: outputChannelCount)
+                  nominalSampleRate: nominalSampleRate, outputChannelCount: outputChannelCount,
+                  identity: identity)
     }
 }
 
