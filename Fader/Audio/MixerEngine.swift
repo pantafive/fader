@@ -26,9 +26,9 @@ final class MixerEngine {
     /// state while the audio system is unreachable.
     private(set) var isStarted = false
 
-    private(set) var volumes: [String: AppVolume] = [:]
+    private(set) var volumes: [String: AppVolume] = [:] { didSet { retainSilentApps() } }
     /// In the order added; MixerEngine+Pinning manages the list.
-    var pinnedApps: [PinnedApp] = []
+    var pinnedApps: [PinnedApp] = [] { didSet { retainSilentApps() } }
 
     @ObservationIgnored var taps: [String: ProcessTap] = [:]
     /// One volume control per pinned-and-present device, keyed by UID — each
@@ -63,7 +63,6 @@ final class MixerEngine {
     func start() {
         volumes = store.load()
         pinnedApps = pinnedStore.load()
-        processMonitor.retainedBundleIDs = Set(pinnedApps.map(\.bundleID))
         processMonitor.start()
         systemVolume.start()
         deviceMonitor.start()

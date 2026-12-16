@@ -47,3 +47,39 @@ struct AudioAppTests {
         ])
     }
 }
+
+@Suite("Silent app retention")
+struct SilentAppRetentionTests {
+    @Test("pinned and adjusted apps are retained, neutral ones are not")
+    func retainedKeys() {
+        let keys = AudioApp.retainedKeys(
+            pinned: [PinnedApp(bundleID: "com.example.pinned", name: "Pinned")],
+            volumes: [
+                "exe:/Users/me/bin/ding": AppVolume(isMuted: true),
+                "com.example.quiet": AppVolume(volume: 0.3),
+                "com.example.routed": AppVolume(outputDeviceUIDs: ["BuiltInSpeakerDevice"]),
+                "com.example.neutral": AppVolume(),
+            ]
+        )
+        #expect(keys == [
+            "com.example.pinned", "exe:/Users/me/bin/ding", "com.example.quiet", "com.example.routed",
+        ])
+    }
+
+    @Test("a muted program without a bundle stays listed while silent, so its tap is ready for its next sound")
+    func mutedProgramStaysListed() {
+        let retained = AudioApp.retainedKeys(pinned: [], volumes: ["exe:/Users/me/bin/ding": AppVolume(isMuted: true)])
+        #expect(AudioApp.isListed(key: "exe:/Users/me/bin/ding", isRegular: false,
+                                  isPlaying: false, isRecording: false, retained: retained))
+    }
+
+    @Test("a silent background process without a saved volume is not listed")
+    func silentHelperHidden() {
+        #expect(!AudioApp.isListed(key: "com.apple.controlcenter", isRegular: false,
+                                   isPlaying: false, isRecording: false, retained: []))
+        #expect(AudioApp.isListed(key: "com.apple.controlcenter", isRegular: false,
+                                  isPlaying: false, isRecording: true, retained: []))
+        #expect(AudioApp.isListed(key: "com.apple.Music", isRegular: true,
+                                  isPlaying: false, isRecording: false, retained: []))
+    }
+}

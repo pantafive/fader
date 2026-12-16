@@ -33,6 +33,24 @@ struct AudioApp: Identifiable, Hashable {
 }
 
 extension AudioApp {
+    /// Whether the process monitor publishes an app. Regular apps always;
+    /// agents, helpers and programs without a bundle only while they play or
+    /// record — keeps Control Center, Siri and GPU helpers out without
+    /// dropping background recorders (meeting helpers) — or while retained.
+    static func isListed(key: String, isRegular: Bool, isPlaying: Bool, isRecording: Bool,
+                         retained: Set<String>) -> Bool {
+        isRegular || isPlaying || isRecording || retained.contains(key)
+    }
+
+    /// Keys the monitor lists while silent: pinned apps, and apps with a
+    /// saved non-neutral volume. Such an app's tap then exists before its
+    /// next sound. Without it, the app shows up only on the 2 s playing
+    /// poll: until then it plays at full volume, and a short sound is over
+    /// before the tap is built.
+    static func retainedKeys(pinned: [PinnedApp], volumes: [String: AppVolume]) -> Set<String> {
+        Set(pinned.map(\.bundleID)).union(volumes.filter { !$0.value.isNeutral }.keys)
+    }
+
     /// The mixer's rows: running apps that are audible, adjusted, or pinned —
     /// hiding a silent adjusted app would strand its saved volume — plus an
     /// idle row for each pinned app that isn't running. A pinned app that
