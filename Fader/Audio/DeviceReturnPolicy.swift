@@ -53,6 +53,10 @@ struct DeviceReturnPolicy {
         /// UIDs present just before the device vanished; anything else with
         /// the same identity is a candidate for the returning device.
         let knownUIDs: Set<String>
+        /// Ranked or default; untracked entries only count toward ambiguity.
+        let tracked: Bool
+        /// Another device with the same identity was connected at the time.
+        let hadTwin: Bool
         var restore: Bool
         /// The default that replaced the vanished device (macOS's choice or
         /// Fader's own fallback). Any other default means someone chose.
@@ -84,11 +88,17 @@ struct DeviceReturnPolicy {
         pending = pending.filter { uid, entry in
             !currentUIDs.contains(uid) && now.timeIntervalSince(entry.vanishedAt) <= Self.window
         }
+        // Every vanished device is recorded, ranked or not: an identical
+        // unranked device resetting alongside must make the match ambiguous.
         for device in previous.devices where !currentUIDs.contains(device.uid) {
+            guard let identity = device.identity else { continue }
             let wasDefault = device.uid == previous.defaultUID
-            guard let identity = device.identity, wasDefault || trackedUIDs.contains(device.uid) else { continue }
-            pending[device.uid] = Pending(identity: identity, vanishedAt: now, knownUIDs: previousUIDs,
-                                          restore: wasDefault, fallbackUID: nil)
+            let hadTwin = previous.devices.contains { $0.uid != device.uid && $0.identity == identity }
+            pending[device.uid] = Pending(
+                identity: identity, vanishedAt: now, knownUIDs: previousUIDs,
+                tracked: wasDefault || trackedUIDs.contains(device.uid), hadTwin: hadTwin,
+                restore: wasDefault, fallbackUID: nil
+            )
         }
     }
 
@@ -112,14 +122,15 @@ struct DeviceReturnPolicy {
             let candidates = sameIdentity.filter { !entry.knownUIDs.contains($0.uid) }
             guard !candidates.isEmpty else { continue }
             pending[uid] = nil
-            // A twin that never left, or several devices on either side,
-            // leaves no way to tell which one is the returning device.
-            guard candidates.count == 1, sameIdentity.count == 1, vanishedPerIdentity[entry.identity] == 1,
-                  let returned = candidates.first
+            // Any other device with the same identity — connected, vanished
+            // or just appeared — leaves no way to tell which one returned.
+            guard !entry.hadTwin, candidates.count == 1, sameIdentity.count == 1,
+                  vanishedPerIdentity[entry.identity] == 1, let returned = candidates.first
             else {
-                outcome.ambiguousUIDs.append(uid)
+                if entry.tracked { outcome.ambiguousUIDs.append(uid) }
                 continue
             }
+            guard entry.tracked else { continue }
             outcome.renames.append(Rename(from: uid, to: returned.uid))
             if entry.restore, defaultUID != returned.uid {
                 outcome.restoreUID = returned.uid

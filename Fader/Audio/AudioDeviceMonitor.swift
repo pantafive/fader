@@ -274,8 +274,8 @@ final class AudioDeviceMonitor {
 
     // MARK: - Priority
 
-    /// Feeds the refresh to DeviceReturnPolicy and moves the rank of a device
-    /// that came back under a new UID onto that UID.
+    /// Feeds the refresh to DeviceReturnPolicy and ranks a device that came
+    /// back under a new UID under that UID too.
     private func carryOverReturnedDevices(previous: [AudioDevice], defaultUID: String?) -> DeviceReturnPolicy.Outcome {
         let outcome = deviceReturn.refresh(
             previous: .init(devices: previous, defaultUID: lastDefaultUID),
@@ -285,12 +285,12 @@ final class AudioDeviceMonitor {
         for _ in outcome.ambiguousUIDs {
             Self.logger.notice("A vanished device matches more than one device; leaving it alone")
         }
-        var renamed = false
-        for rename in outcome.renames where ranking.rename(rename.from, to: rename.to) {
-            renamed = true
+        var aliased = false
+        for rename in outcome.renames where ranking.alias(rename.from, as: rename.to) {
+            aliased = true
         }
-        if renamed {
-            Self.logger.notice("Device returned under a new UID; moved its priority over")
+        if aliased {
+            Self.logger.notice("Device returned under a new UID; ranked it under both UIDs")
             priorityStore.save(ranking.order)
             priorityStore.saveArmed(ranking.armed)
             devices = sorted(devices)

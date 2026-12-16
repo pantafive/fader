@@ -8,16 +8,19 @@ struct DeviceRanking {
     var order: [String] = []
     var armed: Set<String> = []
 
-    /// Moves a device's rank and consent to its new UID; a stale entry
-    /// under the new UID (left by an earlier flip) gives way. Returns
-    /// whether anything changed.
-    mutating func rename(_ old: String, to new: String) -> Bool {
+    /// Ranks a device's new UID right after its old one and copies its
+    /// consent, keeping the old UID: that is usually the stable serial-based
+    /// UID the device returns under on its next clean plug-in. A stale entry
+    /// under the new UID gives way. Returns whether anything changed.
+    mutating func alias(_ old: String, as new: String) -> Bool {
         guard old != new, order.contains(old) || armed.contains(old) else { return false }
         if order.contains(old) {
             order.removeAll { $0 == new }
-            order = order.map { $0 == old ? new : $0 }
+            if let index = order.firstIndex(of: old) {
+                order.insert(new, at: index + 1)
+            }
         }
-        if armed.remove(old) != nil {
+        if armed.contains(old) {
             armed.insert(new)
         }
         return true
