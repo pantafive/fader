@@ -23,6 +23,11 @@ struct AudioApp: Identifiable, Hashable {
                 return demo
             }
         #endif
+        // A program without a bundle has no app icon, but its file has one
+        // (the executable icon), running or not.
+        if let path = ProcessIdentity.executablePath(forKey: bundleID) {
+            return NSWorkspace.shared.icon(forFile: path)
+        }
         if let icon = NSRunningApplication(processIdentifier: id)?.icon { return icon }
         // A pinned app that isn't running has no process to ask.
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
