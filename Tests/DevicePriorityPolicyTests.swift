@@ -131,6 +131,21 @@ struct AutoSwitchPolicyTests {
         #expect(decision == .stay)
     }
 
+    @Test("stays while the HAL reports no default during a USB re-enumeration")
+    func fallbackWithUnreadableDefault() {
+        // A USB microphone resets; macOS re-selects it before Fader's HAL
+        // client sees it again, so the default reads as unknown here.
+        let decision = DevicePriorityPolicy.autoSwitch(
+            presentUIDs: ["built-in"],
+            previousUIDs: ["usb-mic", "built-in"],
+            ranking: DeviceRanking(order: ["usb-mic", "built-in"], armed: ["built-in"]),
+            previousDefaultUID: "usb-mic",
+            currentDefaultUID: nil
+        )
+
+        #expect(decision == .stay)
+    }
+
     @Test("stays when the default disappears and nothing ranked remains")
     func noRankedSurvivor() {
         let decision = DevicePriorityPolicy.autoSwitch(

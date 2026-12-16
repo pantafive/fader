@@ -40,7 +40,9 @@ enum DevicePriorityPolicy {
 
     /// Gated to explicit events so auto-switch never fights a manual choice:
     /// - the previous default disappeared → override macOS's fallback with
-    ///   the best-ranked armed device still present;
+    ///   the best-ranked armed device still present — only once the current
+    ///   default is readable: mid USB re-enumeration the HAL reports none,
+    ///   often while macOS has already re-selected the returning device;
     /// - exactly one armed device appeared (hotplug, not a wake storm) and
     ///   it outranks the current default → switch to it.
     ///
@@ -57,7 +59,7 @@ enum DevicePriorityPolicy {
 
         if let previous = previousDefaultUID, previousUIDs.contains(previous),
            !presentUIDs.contains(previous) {
-            if let fallback = presentUIDs
+            if let currentDefaultUID, let fallback = presentUIDs
                 .filter(eligible)
                 .min(by: { rank($0, priority: priority) < rank($1, priority: priority) }),
                fallback != currentDefaultUID {
