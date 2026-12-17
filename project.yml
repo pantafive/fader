@@ -109,6 +109,7 @@ targets:
       - Fader/Audio/ProcessIdentity.swift
       - Fader/Audio/DevicePriorityPolicy.swift
       - Fader/Audio/InputReconnectPolicy.swift
+      - Fader/Audio/DeviceReturnPolicy.swift
       - Fader/Audio/MultiOutputPolicy.swift
       - Fader/Audio/TapRebuildPolicy.swift
       - Fader/Audio/VolumeTaper.swift

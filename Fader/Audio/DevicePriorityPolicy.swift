@@ -7,6 +7,24 @@ import Foundation
 struct DeviceRanking {
     var order: [String] = []
     var armed: Set<String> = []
+
+    /// Ranks a device's new UID right after its old one and copies its
+    /// consent, keeping the old UID: that is usually the stable serial-based
+    /// UID the device returns under on its next clean plug-in. A stale entry
+    /// under the new UID gives way. Returns whether anything changed.
+    mutating func alias(_ old: String, as new: String) -> Bool {
+        guard old != new, order.contains(old) || armed.contains(old) else { return false }
+        if order.contains(old) {
+            order.removeAll { $0 == new }
+            if let index = order.firstIndex(of: old) {
+                order.insert(new, at: index + 1)
+            }
+        }
+        if armed.contains(old) {
+            armed.insert(new)
+        }
+        return true
+    }
 }
 
 /// Pure decisions around the user's device-priority list — display order and
@@ -40,7 +58,9 @@ enum DevicePriorityPolicy {
 
     /// Gated to explicit events so auto-switch never fights a manual choice:
     /// - the previous default disappeared → override macOS's fallback with
-    ///   the best-ranked armed device still present;
+    ///   the best-ranked armed device still present — only once the current
+    ///   default is readable: mid USB re-enumeration the HAL reports none,
+    ///   often while macOS has already re-selected the returning device;
     /// - exactly one armed device appeared (hotplug, not a wake storm) and
     ///   it outranks the current default → switch to it.
     ///
@@ -57,7 +77,7 @@ enum DevicePriorityPolicy {
 
         if let previous = previousDefaultUID, previousUIDs.contains(previous),
            !presentUIDs.contains(previous) {
-            if let fallback = presentUIDs
+            if let currentDefaultUID, let fallback = presentUIDs
                 .filter(eligible)
                 .min(by: { rank($0, priority: priority) < rank($1, priority: priority) }),
                fallback != currentDefaultUID {
