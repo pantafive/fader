@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if RENDER_SHOTS
-            // AppKit is fully up here — safe for ImageRenderer and icon lookups.
+            // AppKit is fully up here — safe for off-screen windows and icon lookups.
             if RenderHarness.isActive { RenderHarness.runAndExit() }
         #endif
         // As an LSUIElement agent with no open window, RunningBoard rates the

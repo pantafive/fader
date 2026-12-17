@@ -46,7 +46,7 @@ final class AudioDeviceMonitor {
 
     #if RENDER_SHOTS
         /// Render harness only: publish a device list and default without any HAL
-        /// contact, so ImageRenderer can shoot deterministic screenshots.
+        /// contact, so the harness can shoot deterministic screenshots.
         /// `recentUIDs` get a fresh usage stamp so they stay out of the
         /// "Rarely used" group; everything else collapses into it.
         func seedForRender(devices: [AudioDevice], defaultDeviceID: AudioDeviceID, recentUIDs: Set<String> = []) {
