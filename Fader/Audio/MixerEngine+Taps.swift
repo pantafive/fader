@@ -29,9 +29,9 @@ extension MixerEngine {
         if tap.isHeld, old != nil {
             throw HALError.operation(kAudioDeviceUnsupportedFormatError, "verify aggregate stream format")
         }
-        let bundleID = app.bundleID
+        let key = app.key
         tap.onOutputResumed = { [weak self] in self?.processMonitor.refresh() }
-        tap.onBroken = { [weak self] in self?.rebuildBrokenTap(bundleID) }
+        tap.onBroken = { [weak self] in self?.rebuildBrokenTap(key) }
         tap.updatePlaybackState(isPlaying: app.isPlaying)
         return tap
     }
@@ -47,13 +47,13 @@ extension MixerEngine {
     }
 
     /// Releasing restores the app's native output at full volume.
-    func releaseTap(_ bundleID: String) {
-        taps.removeValue(forKey: bundleID)?.invalidate()
-        rebuildPending.remove(bundleID)
+    func releaseTap(_ key: String) {
+        taps.removeValue(forKey: key)?.invalidate()
+        rebuildPending.remove(key)
     }
 
-    func rebuildBrokenTap(_ bundleID: String) {
-        rebuildPending.insert(bundleID)
+    func rebuildBrokenTap(_ key: String) {
+        rebuildPending.insert(key)
         syncTaps()
     }
 
