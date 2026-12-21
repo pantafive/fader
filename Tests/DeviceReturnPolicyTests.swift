@@ -190,28 +190,35 @@ struct DeviceReturnPolicyTests {
     }
 
     /// A hub reset drops every device on it. Fader hot-plugs to the ranked
-    /// sibling that came back first; the former default still follows.
-    @Test("a hub reset restores the default after Fader hot-plugs a sibling")
-    func hubResetWithSibling() {
+    /// sibling that came back first, under its old UID or a new one linked
+    /// to it; the former default still follows.
+    @Test("a hub reset restores the default after Fader hot-plugs a sibling", arguments: ["dock", "dock-loc"])
+    func hubResetWithSibling(siblingUID: String) {
         var policy = DeviceReturnPolicy()
-        let dock = usb("dock", name: "Dock", model: "Dock:2:2")
+        var ranking = DeviceRanking(order: ["dock"], armed: ["dock"])
+        let sibling = usb(siblingUID, name: "Dock", model: "Dock:2:2")
         _ = policy.refresh(
-            previous: .init(devices: [usb("usb-a"), dock, builtIn], defaultUID: "usb-a"),
+            previous: .init(devices: [usb("usb-a"), usb("dock", name: "Dock", model: "Dock:2:2"), builtIn],
+                            defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            ranking: DeviceRanking(order: ["dock"])
+            ranking: ranking
         )
-        _ = policy.refresh(
+        let siblingBack = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
-            current: .init(devices: [dock, builtIn], defaultUID: "built-in"),
-            ranking: DeviceRanking(order: ["dock"])
+            current: .init(devices: [sibling, builtIn], defaultUID: "built-in"),
+            ranking: ranking
         )
-        policy.willHotplug(to: "dock")
-        policy.didSwitch(to: "dock")
+        // The monitor aliases before it hot-plugs.
+        for rename in siblingBack.renames {
+            _ = ranking.alias(rename.from, as: rename.to)
+        }
+        policy.willHotplug(to: siblingUID, ranking: ranking)
+        policy.didSwitch(to: siblingUID)
 
         let returned = policy.refresh(
-            previous: .init(devices: [dock, builtIn], defaultUID: "dock"),
-            current: .init(devices: [usb("usb-b"), dock, builtIn], defaultUID: "dock"),
-            ranking: DeviceRanking(order: ["dock"])
+            previous: .init(devices: [sibling, builtIn], defaultUID: siblingUID),
+            current: .init(devices: [usb("usb-b"), sibling, builtIn], defaultUID: siblingUID),
+            ranking: ranking
         )
 
         #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")], restoreUID: "usb-b"))
@@ -233,7 +240,7 @@ struct DeviceReturnPolicyTests {
             current: .init(devices: [headset, builtIn], defaultUID: "built-in"),
             ranking: DeviceRanking(order: ["headset"])
         )
-        policy.willHotplug(to: "headset")
+        policy.willHotplug(to: "headset", ranking: DeviceRanking(order: ["headset"]))
         policy.didSwitch(to: "headset")
 
         let returned = policy.refresh(

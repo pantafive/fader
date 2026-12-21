@@ -322,7 +322,7 @@ final class AudioDeviceMonitor {
         case let .hotplug(toUID: uid):
             guard let device = devices.first(where: { $0.uid == uid }) else { return }
             Self.logger.info("Higher-priority device connected; switching to \(device.name)")
-            deviceReturn.willHotplug(to: uid)
+            deviceReturn.willHotplug(to: uid, ranking: ranking)
             switchDefault(device)
         }
     }

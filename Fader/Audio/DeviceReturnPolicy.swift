@@ -164,9 +164,11 @@ struct DeviceReturnPolicy {
     /// A priority switch to a device plugged in after the vanish is the
     /// user's ranking choosing, so the vanished device stays out of the
     /// default. A device that was already connected (a sibling back from the
-    /// same hub reset) is only part of the fallback.
-    mutating func willHotplug(to uid: String) {
-        for (key, entry) in pending where !entry.knownUIDs.contains(uid) {
+    /// same hub reset, possibly under a UID linked to its old one) is only
+    /// part of the fallback.
+    mutating func willHotplug(to uid: String, ranking: DeviceRanking) {
+        for (key, entry) in pending
+            where !entry.knownUIDs.contains(where: { $0 == uid || ranking.linked($0, uid) }) {
             pending[key]?.restore = false
         }
     }
