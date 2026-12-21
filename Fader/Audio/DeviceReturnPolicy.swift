@@ -42,8 +42,15 @@ struct DeviceReturnPolicy {
         var ambiguousUIDs: [String] = []
     }
 
+    /// A UID with its own rank and no link to the vanished one may be
+    /// another unit of the same model (a drag ranks every visible row, so it
+    /// may also be the same device seen earlier). Only a return as quick as
+    /// a reset links them: observed resets re-enumerated within 8 s.
+    static let unlinkedRankedWindow: TimeInterval = 30
+
     private struct Pending {
         let identity: DeviceIdentity
+        let vanishedAt: Date
         /// UIDs present just before the device vanished; anything else with
         /// the same identity is a candidate for the returning device.
         let knownUIDs: Set<String>
@@ -55,9 +62,9 @@ struct DeviceReturnPolicy {
         var fallbackUID: String?
     }
 
-    /// No time limit: a device can return after a wake or a slow hub, and
-    /// the match stays safe without one. It needs a unique identity, and
-    /// any default chosen after the fallback cancels the restore.
+    /// No time limit otherwise: a device can return after a wake or a slow
+    /// hub. The match needs a unique identity, and any default chosen after
+    /// the fallback cancels the restore.
     private var pending: [String: Pending] = [:]
 
     /// One device-list refresh as the monitor saw it.
@@ -66,15 +73,17 @@ struct DeviceReturnPolicy {
         let defaultUID: String?
     }
 
-    mutating func refresh(previous: Snapshot, current: Snapshot, trackedUIDs: Set<String>) -> Outcome {
-        recordVanished(previous: previous, current: current, trackedUIDs: trackedUIDs)
+    mutating func refresh(previous: Snapshot, current: Snapshot, ranking: DeviceRanking,
+                          now: Date = Date()) -> Outcome {
+        recordVanished(previous: previous, current: current, trackedUIDs: ranking.rankedUIDs, now: now)
         // Mid re-enumeration the HAL reports no default; decide once it does.
         guard !pending.isEmpty, let currentDefaultUID = current.defaultUID else { return Outcome() }
         trackDefault(currentDefaultUID)
-        return matchReturned(current.devices, defaultUID: currentDefaultUID)
+        return matchReturned(current.devices, defaultUID: currentDefaultUID, ranking: ranking, now: now)
     }
 
-    private mutating func recordVanished(previous: Snapshot, current: Snapshot, trackedUIDs: Set<String>) {
+    private mutating func recordVanished(previous: Snapshot, current: Snapshot, trackedUIDs: Set<String>,
+                                         now: Date) {
         let currentUIDs = Set(current.devices.map(\.uid))
         let previousUIDs = Set(previous.devices.map(\.uid))
         // Every vanished device is recorded, ranked or not: an identical
@@ -83,7 +92,7 @@ struct DeviceReturnPolicy {
             guard let identity = device.identity else { continue }
             let wasDefault = device.uid == previous.defaultUID
             pending[device.uid] = Pending(
-                identity: identity, knownUIDs: previousUIDs,
+                identity: identity, vanishedAt: now, knownUIDs: previousUIDs,
                 tracked: wasDefault || trackedUIDs.contains(device.uid),
                 restore: wasDefault, fallbackUID: nil
             )
@@ -102,7 +111,8 @@ struct DeviceReturnPolicy {
         }
     }
 
-    private mutating func matchReturned(_ devices: [AudioDevice], defaultUID: String) -> Outcome {
+    private mutating func matchReturned(_ devices: [AudioDevice], defaultUID: String, ranking: DeviceRanking,
+                                        now: Date) -> Outcome {
         var outcome = Outcome()
         let presentUIDs = Set(devices.map(\.uid))
         let stillGone = pending.filter { !presentUIDs.contains($0.key) }
@@ -119,7 +129,11 @@ struct DeviceReturnPolicy {
             }
             // An identical device connected throughout keeps its known UID,
             // so it is not a candidate.
-            let candidates = devices.filter { $0.identity == entry.identity && !entry.knownUIDs.contains($0.uid) }
+            let late = now.timeIntervalSince(entry.vanishedAt) > Self.unlinkedRankedWindow
+            let candidates = devices.filter { device in
+                device.identity == entry.identity && !entry.knownUIDs.contains(device.uid)
+                    && !(late && ranking.rankedUIDs.contains(device.uid) && !ranking.linked(uid, device.uid))
+            }
             guard !candidates.isEmpty else { continue }
             pending[uid] = nil
             // Several new devices, or several vanished ones, with the same
@@ -144,6 +158,16 @@ struct DeviceReturnPolicy {
     mutating func cancelRestore() {
         for uid in pending.keys {
             pending[uid]?.restore = false
+        }
+    }
+
+    /// A priority switch to a device plugged in after the vanish is the
+    /// user's ranking choosing, so the vanished device stays out of the
+    /// default. A device that was already connected (a sibling back from the
+    /// same hub reset) is only part of the fallback.
+    mutating func willHotplug(to uid: String) {
+        for (key, entry) in pending where !entry.knownUIDs.contains(uid) {
+            pending[key]?.restore = false
         }
     }
 

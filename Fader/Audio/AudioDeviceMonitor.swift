@@ -278,7 +278,7 @@ final class AudioDeviceMonitor {
         let outcome = deviceReturn.refresh(
             previous: .init(devices: previous, defaultUID: lastDefaultUID),
             current: .init(devices: devices, defaultUID: defaultUID),
-            trackedUIDs: Set(ranking.order).union(ranking.armed)
+            ranking: ranking
         )
         for _ in outcome.ambiguousUIDs {
             Self.logger.notice("A vanished device matches more than one device; leaving it alone")
@@ -322,6 +322,7 @@ final class AudioDeviceMonitor {
         case let .hotplug(toUID: uid):
             guard let device = devices.first(where: { $0.uid == uid }) else { return }
             Self.logger.info("Higher-priority device connected; switching to \(device.name)")
+            deviceReturn.willHotplug(to: uid)
             switchDefault(device)
         }
     }

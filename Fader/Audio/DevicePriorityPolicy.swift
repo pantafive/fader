@@ -10,6 +10,15 @@ struct DeviceRanking {
     /// UIDs one device has had across USB resets; a drag moves them together.
     var aliasGroups: [[String]] = []
 
+    var rankedUIDs: Set<String> {
+        armed.union(order)
+    }
+
+    /// Both UIDs belong to one device, as a past reset showed.
+    func linked(_ lhs: String, _ rhs: String) -> Bool {
+        aliasGroups.contains { $0.contains(lhs) && $0.contains(rhs) }
+    }
+
     /// Ranks a device's new UID right after its old one and copies its
     /// consent, keeping the old UID: that is usually the stable serial-based
     /// UID the device returns under on its next clean plug-in. A stale entry

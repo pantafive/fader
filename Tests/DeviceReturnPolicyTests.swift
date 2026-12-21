@@ -24,17 +24,17 @@ struct DeviceReturnPolicyTests {
         let vanished = policy.refresh(
             previous: .init(devices: before, defaultUID: "usb-serial"),
             current: .init(devices: gone, defaultUID: nil),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
         let fallback = policy.refresh(
             previous: .init(devices: gone, defaultUID: nil),
             current: .init(devices: gone, defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
         let returned = policy.refresh(
             previous: .init(devices: gone, defaultUID: "built-in"),
             current: .init(devices: back, defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         #expect(vanished == .init())
@@ -50,7 +50,7 @@ struct DeviceReturnPolicyTests {
         let returned = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [usb("usb-b"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")], restoreUID: "usb-b"))
@@ -62,13 +62,13 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "built-in"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: ["usb-a"]
+            ranking: DeviceRanking(order: ["usb-a"])
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-b"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")]))
@@ -80,13 +80,13 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "built-in"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-b"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         #expect(returned == .init())
@@ -99,18 +99,18 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         let early = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: back, defaultUID: nil),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
         let settled = policy.refresh(
             previous: .init(devices: back, defaultUID: nil),
             current: .init(devices: back, defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         #expect(early == .init())
@@ -126,24 +126,24 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
         // Unrelated device traffic while the microphone stays away.
         _ = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [builtIn, dock], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
         _ = policy.refresh(
             previous: .init(devices: [builtIn, dock], defaultUID: "built-in"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-b"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")], restoreUID: "usb-b"))
@@ -155,13 +155,13 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         #expect(returned == .init())
@@ -176,14 +176,14 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
         policy.didSwitch(to: "built-in")
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-a"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         #expect(returned == .init(restoreUID: "usb-a"))
@@ -198,22 +198,51 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), dock, builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: ["dock"]
+            ranking: DeviceRanking(order: ["dock"])
         )
         _ = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [dock, builtIn], defaultUID: "built-in"),
-            trackedUIDs: ["dock"]
+            ranking: DeviceRanking(order: ["dock"])
         )
+        policy.willHotplug(to: "dock")
         policy.didSwitch(to: "dock")
 
         let returned = policy.refresh(
             previous: .init(devices: [dock, builtIn], defaultUID: "dock"),
             current: .init(devices: [usb("usb-b"), dock, builtIn], defaultUID: "dock"),
-            trackedUIDs: ["dock"]
+            ranking: DeviceRanking(order: ["dock"])
         )
 
         #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")], restoreUID: "usb-b"))
+    }
+
+    /// Plugging the old default back after Fader hot-plugged to a headset
+    /// the user ranked higher took the default from the headset.
+    @Test("bug: a device plugged in after the vanish and hot-plugged to keeps the default")
+    func hotplugAfterVanish() {
+        var policy = DeviceReturnPolicy()
+        let headset = usb("headset", name: "Headset", model: "Headset:3:3")
+        _ = policy.refresh(
+            previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
+            current: .init(devices: [builtIn], defaultUID: "built-in"),
+            ranking: DeviceRanking(order: ["headset"])
+        )
+        _ = policy.refresh(
+            previous: .init(devices: [builtIn], defaultUID: "built-in"),
+            current: .init(devices: [headset, builtIn], defaultUID: "built-in"),
+            ranking: DeviceRanking(order: ["headset"])
+        )
+        policy.willHotplug(to: "headset")
+        policy.didSwitch(to: "headset")
+
+        let returned = policy.refresh(
+            previous: .init(devices: [headset, builtIn], defaultUID: "headset"),
+            current: .init(devices: [usb("usb-a"), headset, builtIn], defaultUID: "headset"),
+            ranking: DeviceRanking(order: ["headset"])
+        )
+
+        #expect(returned == .init())
     }
 
     @Test("a later reset flipping the UID back matches again")
@@ -222,13 +251,13 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-serial"), builtIn], defaultUID: "usb-serial"),
             current: .init(devices: [usb("usb-location"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         let flipped = policy.refresh(
             previous: .init(devices: [usb("usb-location"), builtIn], defaultUID: "usb-location"),
             current: .init(devices: [usb("usb-serial"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: []
+            ranking: DeviceRanking()
         )
 
         #expect(flipped == .init(renames: [.init(from: "usb-location", to: "usb-serial")],
