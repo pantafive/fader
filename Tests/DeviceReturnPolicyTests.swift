@@ -2,7 +2,6 @@ import CoreAudio
 import Foundation
 import Testing
 
-private let start = ReturnFixture.start
 private let builtIn = ReturnFixture.builtIn
 
 private func usb(_ uid: String, name: String = "USB Mic", model: String? = ReturnFixture.model) -> AudioDevice {
@@ -25,20 +24,17 @@ struct DeviceReturnPolicyTests {
         let vanished = policy.refresh(
             previous: .init(devices: before, defaultUID: "usb-serial"),
             current: .init(devices: gone, defaultUID: nil),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
         let fallback = policy.refresh(
             previous: .init(devices: gone, defaultUID: nil),
             current: .init(devices: gone, defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
         let returned = policy.refresh(
             previous: .init(devices: gone, defaultUID: "built-in"),
             current: .init(devices: back, defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(5)
+            trackedUIDs: []
         )
 
         #expect(vanished == .init())
@@ -54,8 +50,7 @@ struct DeviceReturnPolicyTests {
         let returned = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [usb("usb-b"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
 
         #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")], restoreUID: "usb-b"))
@@ -67,15 +62,13 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "built-in"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: ["usb-a"],
-            now: start
+            trackedUIDs: ["usb-a"]
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-b"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
         #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")]))
@@ -87,15 +80,13 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "built-in"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-b"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
         #expect(returned == .init())
@@ -108,45 +99,54 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
 
         let early = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: back, defaultUID: nil),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
         let settled = policy.refresh(
             previous: .init(devices: back, defaultUID: nil),
             current: .init(devices: back, defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
         #expect(early == .init())
         #expect(settled == .init(renames: [.init(from: "usb-a", to: "usb-b")], restoreUID: "usb-b"))
     }
 
-    @Test("a device returning after the window is a fresh device")
-    func expired() {
+    /// The 30 s window gave up on a device that came back later, after a
+    /// slow hub or a wake, and left the fallback as the default.
+    @Test("bug: a device returning long after it vanished is still restored")
+    func lateReturn() {
         var policy = DeviceReturnPolicy()
+        let dock = usb("dock", name: "Dock", model: "Dock:2:2")
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
+        )
+        // Unrelated device traffic while the microphone stays away.
+        _ = policy.refresh(
+            previous: .init(devices: [builtIn], defaultUID: "built-in"),
+            current: .init(devices: [builtIn, dock], defaultUID: "built-in"),
+            trackedUIDs: []
+        )
+        _ = policy.refresh(
+            previous: .init(devices: [builtIn, dock], defaultUID: "built-in"),
+            current: .init(devices: [builtIn], defaultUID: "built-in"),
+            trackedUIDs: []
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-b"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(DeviceReturnPolicy.window + 0.001)
+            trackedUIDs: []
         )
 
-        #expect(returned == .init())
+        #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")], restoreUID: "usb-b"))
     }
 
     @Test("a return under the original UID is left to macOS")
@@ -155,18 +155,38 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
         #expect(returned == .init())
+    }
+
+    /// Fader's fallback write puts the fallback first in macOS's order, so
+    /// macOS no longer restores a device that comes back under its own UID
+    /// after InputReconnectPolicy's one second.
+    @Test("bug: a return under the original UID after Fader's fallback write is restored")
+    func sameUIDAfterOwnFallback() {
+        var policy = DeviceReturnPolicy()
+        _ = policy.refresh(
+            previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
+            current: .init(devices: [builtIn], defaultUID: "built-in"),
+            trackedUIDs: []
+        )
+        policy.didSwitch(to: "built-in")
+
+        let returned = policy.refresh(
+            previous: .init(devices: [builtIn], defaultUID: "built-in"),
+            current: .init(devices: [usb("usb-a"), builtIn], defaultUID: "built-in"),
+            trackedUIDs: []
+        )
+
+        #expect(returned == .init(restoreUID: "usb-a"))
     }
 
     @Test("a later reset flipping the UID back matches again")
@@ -175,15 +195,13 @@ struct DeviceReturnPolicyTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-serial"), builtIn], defaultUID: "usb-serial"),
             current: .init(devices: [usb("usb-location"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
 
         let flipped = policy.refresh(
             previous: .init(devices: [usb("usb-location"), builtIn], defaultUID: "usb-location"),
             current: .init(devices: [usb("usb-serial"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(60)
+            trackedUIDs: []
         )
 
         #expect(flipped == .init(renames: [.init(from: "usb-location", to: "usb-serial")],

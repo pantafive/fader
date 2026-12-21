@@ -62,7 +62,7 @@ final class AudioDeviceMonitor {
 
     func start() {
         lastUsed = usageStore.load()
-        ranking = DeviceRanking(order: priorityStore.load(), armed: priorityStore.loadArmed())
+        ranking = priorityStore.loadRanking()
         installListeners()
         refresh()
     }
@@ -188,10 +188,8 @@ final class AudioDeviceMonitor {
     /// re-sorts the list. Hidden devices keep their rank (see merge). Only the
     /// dragged device arms for auto-switch — the rest are ranked for display.
     func applyOrder(_ visibleUIDs: [String], moved movedUID: String) {
-        ranking.order = DevicePriorityStore.merge(stored: ranking.order, visible: visibleUIDs)
-        priorityStore.save(ranking.order)
-        ranking.armed.insert(movedUID)
-        priorityStore.saveArmed(ranking.armed)
+        ranking.reorder(visible: visibleUIDs, moved: movedUID)
+        priorityStore.save(ranking)
         devices = sorted(devices)
     }
 
@@ -241,7 +239,7 @@ final class AudioDeviceMonitor {
         } else if let restoreUID = returned.restoreUID, hasBaseline,
                   defaultUID != MultiOutputController.aggregateUID,
                   let device = devices.first(where: { $0.uid == restoreUID }) {
-            Self.logger.notice("Device returned under a new UID; restoring it as the default")
+            Self.logger.notice("Device returned; restoring it as the default")
             switchDefault(device)
         } else {
             autoSwitch(previousUIDs: previousUIDs, defaultUID: defaultUID)
@@ -280,7 +278,7 @@ final class AudioDeviceMonitor {
         let outcome = deviceReturn.refresh(
             previous: .init(devices: previous, defaultUID: lastDefaultUID),
             current: .init(devices: devices, defaultUID: defaultUID),
-            trackedUIDs: Set(ranking.order).union(ranking.armed), now: Date()
+            trackedUIDs: Set(ranking.order).union(ranking.armed)
         )
         for _ in outcome.ambiguousUIDs {
             Self.logger.notice("A vanished device matches more than one device; leaving it alone")
@@ -291,8 +289,7 @@ final class AudioDeviceMonitor {
         }
         if aliased {
             Self.logger.notice("Device returned under a new UID; ranked it under both UIDs")
-            priorityStore.save(ranking.order)
-            priorityStore.saveArmed(ranking.armed)
+            priorityStore.save(ranking)
             devices = sorted(devices)
         }
         return outcome
@@ -325,6 +322,9 @@ final class AudioDeviceMonitor {
         case let .hotplug(toUID: uid):
             guard let device = devices.first(where: { $0.uid == uid }) else { return }
             Self.logger.info("Higher-priority device connected; switching to \(device.name)")
+            // A ranked choice, like a manual one: a device returning later
+            // must not take the default back.
+            deviceReturn.cancelRestore()
             switchDefault(device)
         }
     }

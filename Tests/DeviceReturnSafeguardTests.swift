@@ -2,7 +2,6 @@ import CoreAudio
 import Foundation
 import Testing
 
-private let start = ReturnFixture.start
 private let builtIn = ReturnFixture.builtIn
 
 private func usb(_ uid: String, name: String = "USB Mic", model: String? = ReturnFixture.model) -> AudioDevice {
@@ -11,25 +10,43 @@ private func usb(_ uid: String, name: String = "USB Mic", model: String? = Retur
 
 @Suite("DeviceReturnPolicy safeguards")
 struct DeviceReturnSafeguardTests {
-    @Test("an identical device still connected makes the return ambiguous")
-    func ambiguousTwin() {
+    /// Telling them apart needs no guess: the twin kept its UID, so the one
+    /// new UID belongs to the one device that vanished.
+    @Test("an identical device connected throughout does not block the match")
+    func twinConnectedThroughout() {
         var policy = DeviceReturnPolicy()
         let twin = usb("usb-twin")
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), twin, builtIn], defaultUID: "usb-a"),
             current: .init(devices: [twin, builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [twin, builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-b"), twin, builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
-        #expect(returned == .init(ambiguousUIDs: ["usb-a"]))
+        #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")], restoreUID: "usb-b"))
+    }
+
+    @Test("an identical device returning under its own UID does not block the match")
+    func twinReturnedUnderOwnUID() {
+        var policy = DeviceReturnPolicy()
+        _ = policy.refresh(
+            previous: .init(devices: [usb("usb-a"), usb("usb-twin"), builtIn], defaultUID: "usb-a"),
+            current: .init(devices: [builtIn], defaultUID: "built-in"),
+            trackedUIDs: []
+        )
+
+        let returned = policy.refresh(
+            previous: .init(devices: [builtIn], defaultUID: "built-in"),
+            current: .init(devices: [usb("usb-b"), usb("usb-twin"), builtIn], defaultUID: "built-in"),
+            trackedUIDs: []
+        )
+
+        #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")], restoreUID: "usb-b"))
     }
 
     @Test("two identical devices appearing at once make the return ambiguous")
@@ -38,15 +55,13 @@ struct DeviceReturnSafeguardTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-b"), usb("usb-c"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
         #expect(returned == .init(ambiguousUIDs: ["usb-a"]))
@@ -58,15 +73,13 @@ struct DeviceReturnSafeguardTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), usb("usb-b"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: ["usb-b"],
-            now: start
+            trackedUIDs: ["usb-b"]
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-c"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
         #expect(returned == .init(ambiguousUIDs: ["usb-a", "usb-b"]))
@@ -80,15 +93,13 @@ struct DeviceReturnSafeguardTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), usb("usb-b"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-b-location"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
         #expect(returned == .init(ambiguousUIDs: ["usb-a"]))
@@ -100,21 +111,18 @@ struct DeviceReturnSafeguardTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), usb("usb-b"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-b-location"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
         #expect(returned == .init(ambiguousUIDs: ["usb-a"]))
@@ -131,15 +139,13 @@ struct DeviceReturnSafeguardTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [newcomer, builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
         #expect(returned == .init())
@@ -152,21 +158,18 @@ struct DeviceReturnSafeguardTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn, other], defaultUID: "usb-a"),
             current: .init(devices: [builtIn, other], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
         _ = policy.refresh(
             previous: .init(devices: [builtIn, other], defaultUID: "built-in"),
             current: .init(devices: [builtIn, other], defaultUID: "other"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn, other], defaultUID: "other"),
             current: .init(devices: [usb("usb-b"), builtIn, other], defaultUID: "other"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
         #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")]))
@@ -178,8 +181,7 @@ struct DeviceReturnSafeguardTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
             current: .init(devices: [builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
         policy.cancelRestore()
         policy.didSwitch(to: "built-in")
@@ -187,8 +189,7 @@ struct DeviceReturnSafeguardTests {
         let returned = policy.refresh(
             previous: .init(devices: [builtIn], defaultUID: "built-in"),
             current: .init(devices: [usb("usb-b"), builtIn], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
         #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")]))
@@ -201,16 +202,14 @@ struct DeviceReturnSafeguardTests {
         _ = policy.refresh(
             previous: .init(devices: [usb("usb-a"), builtIn, dock], defaultUID: "usb-a"),
             current: .init(devices: [builtIn, dock], defaultUID: "built-in"),
-            trackedUIDs: [],
-            now: start
+            trackedUIDs: []
         )
         policy.didSwitch(to: "dock")
 
         let returned = policy.refresh(
             previous: .init(devices: [builtIn, dock], defaultUID: "dock"),
             current: .init(devices: [usb("usb-b"), builtIn, dock], defaultUID: "dock"),
-            trackedUIDs: [],
-            now: start.addingTimeInterval(1)
+            trackedUIDs: []
         )
 
         #expect(returned.restoreUID == "usb-b")
@@ -251,5 +250,46 @@ struct DeviceRankingAliasTests {
 
         #expect(!changed)
         #expect(ranking.order == ["built-in"])
+    }
+}
+
+@Suite("DeviceRanking.reorder")
+struct DeviceRankingReorderTests {
+    /// A drag moved only the visible location-based UID. After a restart the
+    /// device came back under its serial-based UID, with nothing to match it
+    /// against, at its old place above the drag and without consent.
+    @Test("bug: a drag after a reset holds when the device returns under its old UID")
+    func bugDragAfterReset() {
+        var ranking = DeviceRanking(order: ["usb-serial", "built-in"], armed: [])
+        _ = ranking.alias("usb-serial", as: "usb-location")
+
+        ranking.reorder(visible: ["built-in", "usb-location"], moved: "usb-location")
+
+        let shown = DevicePriorityPolicy.ordered([ReturnFixture.usb("usb-serial"), ReturnFixture.builtIn],
+                                                 priority: ranking.order)
+        #expect(shown.map(\.uid) == ["built-in", "usb-serial"])
+        #expect(ranking.armed == ["usb-serial", "usb-location"])
+    }
+
+    @Test("a device seen under three UIDs moves as one")
+    func threeUIDs() {
+        var ranking = DeviceRanking(order: ["usb-a", "dock", "built-in"], armed: [])
+        _ = ranking.alias("usb-a", as: "usb-b")
+        _ = ranking.alias("usb-b", as: "usb-c")
+
+        ranking.reorder(visible: ["dock", "built-in", "usb-c"], moved: "dock")
+
+        #expect(ranking.order == ["dock", "built-in", "usb-c", "usb-a", "usb-b"])
+        #expect(ranking.armed == ["dock"])
+    }
+
+    @Test("an identical device under its own UID stays where it is")
+    func twinStays() {
+        var ranking = DeviceRanking(order: ["usb-a", "usb-twin", "built-in"], armed: [])
+        _ = ranking.alias("usb-a", as: "usb-b")
+
+        ranking.reorder(visible: ["built-in", "usb-b"], moved: "usb-b")
+
+        #expect(ranking.order == ["built-in", "usb-twin", "usb-b", "usb-a"])
     }
 }

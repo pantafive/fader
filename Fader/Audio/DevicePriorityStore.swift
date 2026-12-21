@@ -49,4 +49,15 @@ struct DevicePriorityStore {
     func saveArmed(_ armed: Set<String>) {
         defaults.saveJSON(armed.sorted(), forKey: key + "Armed")
     }
+
+    func loadRanking() -> DeviceRanking {
+        DeviceRanking(order: load(), armed: loadArmed(),
+                      aliasGroups: defaults.loadJSON([[String]].self, forKey: key + "Aliases") ?? [])
+    }
+
+    func save(_ ranking: DeviceRanking) {
+        save(ranking.order)
+        saveArmed(ranking.armed)
+        defaults.saveJSON(ranking.aliasGroups, forKey: key + "Aliases")
+    }
 }

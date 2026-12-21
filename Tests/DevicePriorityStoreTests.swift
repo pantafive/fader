@@ -18,6 +18,16 @@ struct DevicePriorityStoreTests {
         #expect(makeStore().load().isEmpty)
     }
 
+    @Test("round-trips a ranking with its alias groups")
+    func rankingRoundTrip() {
+        let store = makeStore()
+        store.save(DeviceRanking(order: ["usb-a", "usb-b"], armed: ["usb-a"], aliasGroups: [["usb-a", "usb-b"]]))
+        let loaded = store.loadRanking()
+        #expect(loaded.order == ["usb-a", "usb-b"])
+        #expect(loaded.armed == ["usb-a"])
+        #expect(loaded.aliasGroups == [["usb-a", "usb-b"]])
+    }
+
     @Test("merge keeps hidden ranks through a reorder of visible rows")
     func mergePreservesHidden() {
         // AirPods are disconnected, LG is rarely-used — neither is visible.

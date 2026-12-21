@@ -7,6 +7,8 @@ import Foundation
 struct DeviceRanking {
     var order: [String] = []
     var armed: Set<String> = []
+    /// UIDs one device has had across USB resets; a drag moves them together.
+    var aliasGroups: [[String]] = []
 
     /// Ranks a device's new UID right after its old one and copies its
     /// consent, keeping the old UID: that is usually the stable serial-based
@@ -23,7 +25,29 @@ struct DeviceRanking {
         if armed.contains(old) {
             armed.insert(new)
         }
+        let joined = aliasGroups.filter { $0.contains(old) || $0.contains(new) }
+        aliasGroups.removeAll { $0.contains(old) || $0.contains(new) }
+        aliasGroups.append(Set(joined.joined()).union([old, new]).sorted())
         return true
+    }
+
+    /// Applies a drag of the visible rows. The device's hidden UIDs follow
+    /// its row, and the moved device arms under all of them: it may return
+    /// under any one after the next reset.
+    mutating func reorder(visible: [String], moved: String) {
+        order = DevicePriorityStore.merge(stored: order, visible: visible)
+        let shown = Set(visible)
+        for uid in visible {
+            guard let group = aliasGroups.first(where: { $0.contains(uid) }) else { continue }
+            let hidden = order.filter { group.contains($0) && !shown.contains($0) }
+            guard !hidden.isEmpty else { continue }
+            order.removeAll { hidden.contains($0) }
+            if let index = order.firstIndex(of: uid) {
+                order.insert(contentsOf: hidden, at: index + 1)
+            }
+        }
+        armed.insert(moved)
+        armed.formUnion(aliasGroups.first { $0.contains(moved) } ?? [])
     }
 }
 
