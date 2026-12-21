@@ -288,7 +288,7 @@ final class AudioDeviceMonitor {
             aliased = true
         }
         if aliased {
-            Self.logger.notice("Device returned under a new UID; ranked it under both UIDs")
+            Self.logger.notice("Device returned under a new UID; linked it to its old UID")
             priorityStore.save(ranking)
             devices = sorted(devices)
         }
@@ -322,9 +322,6 @@ final class AudioDeviceMonitor {
         case let .hotplug(toUID: uid):
             guard let device = devices.first(where: { $0.uid == uid }) else { return }
             Self.logger.info("Higher-priority device connected; switching to \(device.name)")
-            // A ranked choice, like a manual one: a device returning later
-            // must not take the default back.
-            deviceReturn.cancelRestore()
             switchDefault(device)
         }
     }

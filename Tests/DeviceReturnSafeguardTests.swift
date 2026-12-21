@@ -49,6 +49,32 @@ struct DeviceReturnSafeguardTests {
         #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")], restoreUID: "usb-b"))
     }
 
+    /// Accepted cost of matching without a time limit: the twin's entry
+    /// never expires, and until Fader restarts nothing tells its return
+    /// apart from the other device's.
+    @Test("an identical device unplugged earlier keeps a later return ambiguous")
+    func staleTwin() {
+        var policy = DeviceReturnPolicy()
+        _ = policy.refresh(
+            previous: .init(devices: [usb("usb-a"), usb("usb-twin"), builtIn], defaultUID: "usb-a"),
+            current: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
+            trackedUIDs: []
+        )
+        _ = policy.refresh(
+            previous: .init(devices: [usb("usb-a"), builtIn], defaultUID: "usb-a"),
+            current: .init(devices: [builtIn], defaultUID: "built-in"),
+            trackedUIDs: []
+        )
+
+        let returned = policy.refresh(
+            previous: .init(devices: [builtIn], defaultUID: "built-in"),
+            current: .init(devices: [usb("usb-b"), builtIn], defaultUID: "built-in"),
+            trackedUIDs: []
+        )
+
+        #expect(returned == .init(ambiguousUIDs: ["usb-a"]))
+    }
+
     @Test("two identical devices appearing at once make the return ambiguous")
     func ambiguousCandidates() {
         var policy = DeviceReturnPolicy()
@@ -242,14 +268,17 @@ struct DeviceRankingAliasTests {
         #expect(ranking.armed == ["usb-a", "usb-b"])
     }
 
-    @Test("leaves an unranked device alone")
+    @Test("links an unranked device's UIDs without ranking it")
     func unranked() {
         var ranking = DeviceRanking(order: ["built-in"], armed: ["built-in"])
 
         let changed = ranking.alias("usb-a", as: "usb-b")
+        let again = ranking.alias("usb-a", as: "usb-b")
 
-        #expect(!changed)
+        #expect(changed)
+        #expect(!again)
         #expect(ranking.order == ["built-in"])
+        #expect(ranking.aliasGroups == [["usb-a", "usb-b"]])
     }
 }
 
@@ -269,6 +298,17 @@ struct DeviceRankingReorderTests {
                                                  priority: ranking.order)
         #expect(shown.map(\.uid) == ["built-in", "usb-serial"])
         #expect(ranking.armed == ["usb-serial", "usb-location"])
+    }
+
+    @Test("a first drag of a device never ranked before ranks and arms its old UID too")
+    func firstDragAfterReset() {
+        var ranking = DeviceRanking(order: [], armed: [])
+        _ = ranking.alias("usb-serial", as: "usb-location")
+
+        ranking.reorder(visible: ["usb-location", "built-in"], moved: "usb-location")
+
+        #expect(ranking.order == ["usb-location", "usb-serial", "built-in"])
+        #expect(ranking.armed == ["usb-location", "usb-serial"])
     }
 
     @Test("a device seen under three UIDs moves as one")

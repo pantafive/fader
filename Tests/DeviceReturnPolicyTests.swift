@@ -189,6 +189,33 @@ struct DeviceReturnPolicyTests {
         #expect(returned == .init(restoreUID: "usb-a"))
     }
 
+    /// A hub reset drops every device on it. Fader hot-plugs to the ranked
+    /// sibling that came back first; the former default still follows.
+    @Test("a hub reset restores the default after Fader hot-plugs a sibling")
+    func hubResetWithSibling() {
+        var policy = DeviceReturnPolicy()
+        let dock = usb("dock", name: "Dock", model: "Dock:2:2")
+        _ = policy.refresh(
+            previous: .init(devices: [usb("usb-a"), dock, builtIn], defaultUID: "usb-a"),
+            current: .init(devices: [builtIn], defaultUID: "built-in"),
+            trackedUIDs: ["dock"]
+        )
+        _ = policy.refresh(
+            previous: .init(devices: [builtIn], defaultUID: "built-in"),
+            current: .init(devices: [dock, builtIn], defaultUID: "built-in"),
+            trackedUIDs: ["dock"]
+        )
+        policy.didSwitch(to: "dock")
+
+        let returned = policy.refresh(
+            previous: .init(devices: [dock, builtIn], defaultUID: "dock"),
+            current: .init(devices: [usb("usb-b"), dock, builtIn], defaultUID: "dock"),
+            trackedUIDs: ["dock"]
+        )
+
+        #expect(returned == .init(renames: [.init(from: "usb-a", to: "usb-b")], restoreUID: "usb-b"))
+    }
+
     @Test("a later reset flipping the UID back matches again")
     func flipBack() {
         var policy = DeviceReturnPolicy()
