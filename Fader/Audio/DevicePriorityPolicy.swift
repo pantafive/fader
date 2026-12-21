@@ -7,13 +7,26 @@ import Foundation
 struct DeviceRanking {
     var order: [String] = []
     var armed: Set<String> = []
+    /// UIDs one device has had across USB resets; a drag moves them together.
+    var aliasGroups: [[String]] = []
+
+    var rankedUIDs: Set<String> {
+        armed.union(order)
+    }
+
+    /// Both UIDs belong to one device, as a past reset showed.
+    func linked(_ lhs: String, _ rhs: String) -> Bool {
+        aliasGroups.contains { $0.contains(lhs) && $0.contains(rhs) }
+    }
 
     /// Ranks a device's new UID right after its old one and copies its
     /// consent, keeping the old UID: that is usually the stable serial-based
     /// UID the device returns under on its next clean plug-in. A stale entry
-    /// under the new UID gives way. Returns whether anything changed.
+    /// under the new UID gives way. Links the two UIDs even for an unranked
+    /// device, so a later drag ranks both. Returns whether anything changed.
     mutating func alias(_ old: String, as new: String) -> Bool {
-        guard old != new, order.contains(old) || armed.contains(old) else { return false }
+        guard old != new else { return false }
+        let before = (order, armed, Set(aliasGroups))
         if order.contains(old) {
             order.removeAll { $0 == new }
             if let index = order.firstIndex(of: old) {
@@ -23,7 +36,29 @@ struct DeviceRanking {
         if armed.contains(old) {
             armed.insert(new)
         }
-        return true
+        let joined = aliasGroups.filter { $0.contains(old) || $0.contains(new) }
+        aliasGroups.removeAll { $0.contains(old) || $0.contains(new) }
+        aliasGroups.append(Set(joined.joined()).union([old, new]).sorted())
+        return before != (order, armed, Set(aliasGroups))
+    }
+
+    /// Applies a drag of the visible rows. The device's hidden UIDs follow
+    /// its row, and the moved device arms under all of them: it may return
+    /// under any one after the next reset.
+    mutating func reorder(visible: [String], moved: String) {
+        order = DevicePriorityStore.merge(stored: order, visible: visible)
+        let shown = Set(visible)
+        for uid in visible {
+            guard let group = aliasGroups.first(where: { $0.contains(uid) }) else { continue }
+            let hidden = group.filter { !shown.contains($0) }
+            guard !hidden.isEmpty else { continue }
+            order.removeAll { hidden.contains($0) }
+            if let index = order.firstIndex(of: uid) {
+                order.insert(contentsOf: hidden, at: index + 1)
+            }
+        }
+        armed.insert(moved)
+        armed.formUnion(aliasGroups.first { $0.contains(moved) } ?? [])
     }
 }
 
