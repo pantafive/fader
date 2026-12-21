@@ -42,6 +42,21 @@ jobs:
             exit 1
           fi
 
+      # Homebrew upgrades auto_updates casks by default but quits the running
+      # app only with `uninstall quit:`. Without it the cask swaps Fader.app
+      # under the running process, whose next Sparkle update then fails:
+      # Installer.xpc rejects a client whose executable is gone from disk.
+      - name: Check the Homebrew cask quits Fader on upgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CASK=$(gh api repos/pantafive/homebrew-tap/contents/Casks/fader.rb \
+            -H "Accept: application/vnd.github.raw")
+          if ! grep -qx '  uninstall quit: "dev.pantafive.fader"' <<<"$CASK"; then
+            echo "Casks/fader.rb in pantafive/homebrew-tap lacks uninstall quit: \"dev.pantafive.fader\"" >&2
+            exit 1
+          fi
+
       - name: Install pinned tools
         run: ./scripts/install-ci-tools.sh
 
@@ -119,8 +134,8 @@ jobs:
             exit 1
           fi
           codesign --verify --strict --deep build/Build/Products/Release/Fader.app
-          codesign -d --entitlements - build/Build/Products/Release/Fader.app 2>&1 \
-            | grep -q audio-input || { echo "Entitlements lost in re-sign" >&2; exit 1; }
+          ENTITLEMENTS=$(codesign -d --entitlements - build/Build/Products/Release/Fader.app 2>&1)
+          grep -q audio-input <<<"$ENTITLEMENTS" || { echo "Entitlements lost in re-sign" >&2; exit 1; }
 
       - name: Notarize and package
         env:

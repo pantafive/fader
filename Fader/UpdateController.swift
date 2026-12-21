@@ -6,8 +6,9 @@ import Sparkle
 /// Sparkle wrapper. Background checks are always on; the "Update
 /// Automatically" toggle controls whether a found update is also downloaded
 /// and installed silently. The Homebrew cask declares `auto_updates true`,
-/// so `brew upgrade` leaves the bundle to Sparkle — both install channels
-/// share this one flow.
+/// yet `brew upgrade` still replaces a bundle older than the tap; its
+/// `uninstall quit:` makes Homebrew quit and reopen Fader around the swap,
+/// because Sparkle cannot install from a process whose bundle was replaced.
 ///
 /// With auto-update off, background finds stay gentle reminders: they set
 /// `availableVersion`, which lights the popover row and retitles the menu
